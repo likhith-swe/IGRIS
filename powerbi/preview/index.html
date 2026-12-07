@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IGRIS_Quant_Analytics.pbip — Power BI Report</title>
+  <style>
+    :root {
+      --pbi-yellow: #F2C811;
+      --pbi-dark: #1E293B;
+      --pbi-darker: #0F172A;
+      --pbi-blue: #118DFF;
+      --pbi-emerald: #10B981;
+      --pbi-red: #EF4444;
+      --pbi-violet: #7C3AED;
+      --pbi-amber: #F59E0B;
+      --pbi-canvas: #F1F5F9;
+      --pbi-card: #FFFFFF;
+      --pbi-border: #E2E8F0;
+      --pbi-text: #0F172A;
+      --pbi-muted: #64748B;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: var(--pbi-canvas);
+      color: var(--pbi-text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    /* Top Power BI Ribbon */
+    .pbi-ribbon {
+      background: var(--pbi-darker);
+      color: #fff;
+      height: 46px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--pbi-yellow);
+      flex-shrink: 0;
+    }
+    .pbi-brand { display: flex; align-items: center; gap: 10px; }
+    .pbi-logo {
+      background: var(--pbi-yellow);
+      color: #0F172A;
+      font-weight: 900;
+      font-size: 11px;
+      padding: 4px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+    .pbi-title { font-size: 13px; font-weight: 700; }
+    .pbi-sub { font-size: 11px; color: #94A3B8; margin-left: 6px; }
+    .pbi-actions { display: flex; align-items: center; gap: 8px; }
+    .pbi-btn {
+      background: #1E293B;
+      color: #E2E8F0;
+      border: 1px solid #334155;
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pbi-btn:hover { background: #334155; color: #fff; }
+    .pbi-btn.active { background: var(--pbi-blue); border-color: var(--pbi-blue); color: #fff; }
+    .pbi-badge {
+      background: rgba(16,185,129,0.15);
+      color: #34D399;
+      border: 1px solid rgba(16,185,129,0.3);
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* DAX Formula Bar */
+    .dax-bar {
+      background: #1E293B;
+      color: #E2E8F0;
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      border-bottom: 1px solid #334155;
+      flex-shrink: 0;
+    }
+    .dax-bar.hidden { display: none; }
+    .dax-fx { color: var(--pbi-yellow); font-weight: 800; }
+    .dax-code { color: #7DD3FC; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dax-select {
+      background: #0F172A;
+      color: #E2E8F0;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .canvas {
+      flex: 1;
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Right Filters Pane */
+    .filters-pane {
+      width: 248px;
+      background: #FFFFFF;
+      border-left: 1px solid var(--pbi-border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .filters-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--pbi-border);
+      padding-bottom: 8px;
+    }
+    .filters-header h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--pbi-dark); }
+    .clear-link { font-size: 11px; color: var(--pbi-blue); font-weight: 600; cursor: pointer; background: none; border: none; }
+    .slicer-group { display: flex; flex-direction: column; gap: 4px; }
+    .slicer-label { font-size: 11px; font-weight: 700; color: var(--pbi-muted); }
+    .slicer-select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #CBD5E1;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #F8FAFC;
+      color: var(--pbi-text);
+    }
+    .active-filter-chip {
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      color: #1D4ED8;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Cards & Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    .kpi-card {
+      background: var(--pbi-card);
+      border: 1px solid var(--pbi-border);
+      border-radius: 8px;
+      padding: 11px 13px;
+      box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+      border-top: 3px solid var(--pbi-blue);
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .kpi-card:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(15,23,42,0.08); }
+    .kpi-card.green { border-top-color: var(--pbi-emerald); }
+    .kpi-card.red { border-top-color: var(--pbi-red); }
+    .kpi-card.violet { border-top-color: var(--pbi-violet); }
+    .kpi-card.amber { border-top-color: var(--pbi-amber); }
+    .kpi-title { font-size: 11px; font-weight: 700; color: var(--pbi-muted); text-transform: uppercase; letter-spacing: 0.3px; }
+    .kpi-val { font-size: 20px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--pbi-muted); margin-top: 3px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
+    .grid-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media (max-width: 1100px) { .grid-2, .grid-equal, .grid-3 { grid-template-columns: 1fr; } }
+
+    .visual-card {
+      background: var(--pbi-card);
+      border: 1px solid var(--pbi-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .visual-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .visual-title { font-size: 12.5px; font-weight: 700; color: var(--pbi-dark); }
+    .visual-hint { font-size: 10.5px; color: var(--pbi-muted); }
+
+    /* Horizontal Bar Visual */
+    .hbar-list { display: flex; flex-direction: column; gap: 6px; }
+    .hbar-row {
+      display: grid;
+      grid-template-columns: 155px 1fr 78px;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+    .hbar-row:hover { background: #F8FAFC; }
+    .hbar-row.selected { background: #EFF6FF; font-weight: 700; }
+    .hbar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--pbi-dark); }
+    .hbar-track { background: #F1F5F9; height: 14px; border-radius: 3px; overflow: hidden; position: relative; }
+    .hbar-fill { height: 100%; border-radius: 3px; transition: width 0.25s; }
+    .hbar-val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    /* Tables */
+    .pbi-table-wrap { overflow-x: auto; max-height: 310px; overflow-y: auto; }
+    table.pbi-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    table.pbi-table th {
+      position: sticky; top: 0;
+      background: #F8FAFC;
+      color: var(--pbi-muted);
+      font-weight: 700;
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 2px solid var(--pbi-border);
+      white-space: nowrap;
+    }
+    table.pbi-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #F1F5F9;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    table.pbi-table tr:hover td { background: #F8FAFC; }
+    .pos { color: #059669; font-weight: 700; }
+    .neg { color: #DC2626; font-weight: 700; }
+    .pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .pill-blue { background: #EFF6FF; color: #1D4ED8; }
+    .pill-green { background: #ECFDF5; color: #047857; }
+    .pill-red { background: #FEF2F2; color: #B91C1C; }
+    .pill-amber { background: #FFFBEB; color: #B45309; }
+
+    /* Bottom Page Tabs */
+    .pbi-tabs {
+      background: #FFFFFF;
+      border-top: 1px solid var(--pbi-border);
+      height: 38px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .pbi-tab {
+      padding: 6px 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--pbi-muted);
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+      height: 100%;
+    }
+    .pbi-tab:hover { color: var(--pbi-text); background: #F8FAFC; }
+    .pbi-tab.active {
+      color: var(--pbi-text);
+      font-weight: 700;
+      border-bottom-color: var(--pbi-yellow);
+      background: #F8FAFC;
+    }
+
+    svg text { font-family: "Segoe UI", sans-serif; }
+  </style>
+</head>
+<body>
+  <!-- Power BI Top Ribbon -->
+  <header class="pbi-ribbon">
+    <div class="pbi-brand">
+      <span class="pbi-logo">Power BI</span>
+      <span class="pbi-title">IGRIS_Quant_Analytics.pbip</span>
+      <span class="pbi-sub">Star-Schema Semantic Model · 2026</span>
+    </div>
+    <div class="pbi-actions">
+      <span class="pbi-badge" id="rowCountBadge">Loading warehouse...</span>
+      <button class="pbi-btn" id="todayToggleBtn" onclick="toggleTodayMode()">From Today (Dec 7+)</button>
+      <button class="pbi-btn active" id="toggleDaxBtn" onclick="toggleDaxBar()">DAX Formula Bar</button>
+      <button class="pbi-btn" onclick="resetAllFilters()">Reset Slicers</button>
+    </div>
+  </header>
+
+  <!-- DAX Formula Bar -->
+  <div class="dax-bar" id="daxBar">
+    <span class="dax-fx">fx</span>
+    <span class="dax-code" id="daxCode">Total Net PnL = SUM(Fact_Trades[NetPnL])</span>
+    <select class="dax-select" id="daxMeasureSelect" onchange="updateDaxBar(this.value)"></select>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <main class="canvas" id="reportCanvas"></main>
+
+    <!-- Right Power BI Slicers / Filters Pane -->
+    <aside class="filters-pane">
+      <div class="filters-header">
+        <h3>Filters & Slicers</h3>
+        <button class="clear-link" onclick="resetAllFilters()">Clear all</button>
+      </div>
+      <div id="activeCrossFilter"></div>
+      <div class="slicer-group">
+        <label class="slicer-label">Session Window (Date Cutoff)</label>
+        <select class="slicer-select" id="fSession" onchange="applyFilters()">
+          <option value="ALL">Full 2026 History (537)</option>
+          <option value="TODAY">From Today (≥ 2026-12-07)</option>
+          <option value="QUANTMAN">Quantman Live Only (104)</option>
+        </select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Dim_Strategy[StrategyName]</label>
+        <select class="slicer-select" id="fStrategy" onchange="applyFilters()"><option value="ALL">All Strategies (10)</option></select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Fact_Trades[Instrument]</label>
+        <select class="slicer-select" id="fInstrument" onchange="applyFilters()">
+          <option value="ALL">All Instruments</option>
+          <option value="NIFTY">NIFTY</option>
+          <option value="BANKNIFTY">BANKNIFTY</option>
+          <option value="STOCKS">STOCKS</option>
+        </select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Dim_Broker[BrokerName]</label>
+        <select class="slicer-select" id="fBroker" onchange="applyFilters()"><option value="ALL">All Brokers (4)</option></select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Fact_Trades[MarketRegime]</label>
+        <select class="slicer-select" id="fRegime" onchange="applyFilters()">
+          <option value="ALL">All Regimes</option>
+          <option value="TRENDING_BULL">TRENDING_BULL</option>
+          <option value="TRENDING_BEAR">TRENDING_BEAR</option>
+          <option value="RANGE_BOUND">RANGE_BOUND</option>
+          <option value="HIGH_VOL">HIGH_VOL</option>
+        </select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Dim_Date[Quarter]</label>
+        <select class="slicer-select" id="fQuarter" onchange="applyFilters()">
+          <option value="ALL">All Quarters (2026)</option>
+          <option value="Q1">Q1 (Jan–Mar)</option>
+          <option value="Q2">Q2 (Apr–Jun)</option>
+          <option value="Q3">Q3 (Jul–Sep)</option>
+          <option value="Q4">Q4 (Oct–Dec)</option>
+        </select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Dim_Date[IsExpiryDay]</label>
+        <select class="slicer-select" id="fExpiry" onchange="applyFilters()">
+          <option value="ALL">All Trading Days</option>
+          <option value="Yes">Expiry Days Only (Thu)</option>
+          <option value="No">Non-Expiry Days</option>
+        </select>
+      </div>
+      <div class="slicer-group">
+        <label class="slicer-label">Fact_Trades[Emotion]</label>
+        <select class="slicer-select" id="fEmotion" onchange="applyFilters()">
+          <option value="ALL">All Emotions</option>
+          <option value="DISCIPLINED">DISCIPLINED</option>
+          <option value="PATIENT">PATIENT</option>
+          <option value="CONFIDENT">CONFIDENT</option>
+          <option value="FEAR">FEAR</option>
+          <option value="GREED">GREED</option>
+        </select>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Bottom Page Tabs -->
+  <footer class="pbi-tabs">
+    <button class="pbi-tab active" onclick="switchPage('exec', this)">1. Executive Quant Overview</button>
+    <button class="pbi-tab" onclick="switchPage('strategy', this)">2. Strategy &amp; Alpha Attribution</button>
+    <button class="pbi-tab" onclick="switchPage('risk', this)">3. Risk, Drawdown &amp; Monte Carlo</button>
+    <button class="pbi-tab" onclick="switchPage('journal', this)">4. Execution &amp; Trade Journal</button>
+  </footer>
+
+<script>
+const INITIAL_CAPITAL = 1000000;
+const DAX_MAP = {
+  "Total Net PnL": "Total Net PnL = SUM(Fact_Trades[NetPnL])",
+  "Current Equity": "Current Equity = [Initial Capital] + [Total Net PnL]",
+  "Win Rate %": "Win Rate % = DIVIDE([Winning Trades], [Total Trades], 0)",
+  "Profit Factor": "Profit Factor = DIVIDE([Gross Profit], [Gross Loss], 0)",
+  "Max Drawdown %": "Max Drawdown % = MINX(ALLSELECTED(Dim_Date[Date]), [Drawdown %])",
+  "Sharpe Ratio (Ann.)": "Sharpe Ratio (Ann.) = DIVIDE(AVERAGEX(DailyReturns, [@DailyRet]) * SQRT(252), STDEVX.P(DailyReturns, [@DailyRet]), 0)",
+  "Expectancy per Trade": "Expectancy per Trade = DIVIDE([Total Net PnL], [Total Trades], 0)",
+  "Execution Cost Drag": "Execution Cost Drag = SUM(Fact_Trades[Brokerage]) + SUM(Fact_Trades[Slippage])",
+  "Disciplined Alpha %": "Disciplined Alpha % = DIVIDE(CALCULATE([Total Net PnL], Fact_Trades[Emotion] IN {\"DISCIPLINED\", \"PATIENT\"}), [Total Net PnL], 0)"
+};
+
+let RAW = { trades: [], strategies: [], brokers: [], dates: [], mc: [] };
+let STRATEGY_MAP = {}, BROKER_MAP = {}, DATE_MAP = {};
+let CURRENT_PAGE = 'exec';
+let CROSS_STRATEGY = null;
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(',');
+  return lines.slice(1).map(line => {
+    const vals = line.split(',');
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = vals[i]);
+    return obj;
+  });
+}
+
+function fmtINR(v, showSign = false) {
+  const abs = Math.abs(v).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  if (v < 0) return `-₹${abs}`;
+  return `${showSign && v > 0 ? '+' : ''}₹${abs}`;
+}
+
+async function loadWarehouse() {
+  const [tTxt, sTxt, bTxt, dTxt, mTxt] = await Promise.all([
+    fetch('../data/Fact_Trades.csv').then(r => r.text()),
+    fetch('../data/Dim_Strategy.csv').then(r => r.text()),
+    fetch('../data/Dim_Broker.csv').then(r => r.text()),
+    fetch('../data/Dim_Date.csv').then(r => r.text()),
+    fetch('../data/Fact_MonteCarlo.csv').then(r => r.text()),
+  ]);
+
+  RAW.strategies = parseCSV(sTxt);
+  RAW.brokers = parseCSV(bTxt);
+  RAW.dates = parseCSV(dTxt);
+  RAW.mc = parseCSV(mTxt).map(r => ({
+    day: +r.DayStep, p10: +r.P10_Conservative, p50: +r.P50_Median, p90: +r.P90_Optimistic
+  }));
+
+  RAW.strategies.forEach(s => STRATEGY_MAP[s.StrategyID] = s);
+  RAW.brokers.forEach(b => BROKER_MAP[b.BrokerID] = b);
+  RAW.dates.forEach(d => DATE_MAP[d.DateKey] = d);
+
+  RAW.trades = parseCSV(tTxt).map(r => {
+    const d = DATE_MAP[r.DateKey] || {};
+    const s = STRATEGY_MAP[r.StrategyID] || {};
+    const b = BROKER_MAP[r.BrokerID] || {};
+    return {
+      ...r,
+      Quantity: +r.Quantity,
+      EntryPrice: +r.EntryPrice,
+      ExitPrice: +r.ExitPrice,
+      GrossPnL: +r.GrossPnL,
+      Brokerage: +r.Brokerage,
+      Slippage: +r.Slippage,
+      NetPnL: +r.NetPnL,
+      HoldingMinutes: +r.HoldingMinutes,
+      StrategyName: s.StrategyName || r.StrategyID,
+      Category: s.Category || '',
+      Timeframe: s.Timeframe || '',
+      BrokerName: b.BrokerName || r.BrokerID,
+      Date: d.Date || '',
+      Quarter: d.Quarter || '',
+      MonthName: d.MonthName || '',
+      MonthNum: +(d.MonthNum || 0),
+      DayName: d.DayName || '',
+      DayOfWeekNum: +(d.DayOfWeekNum || 0),
+      IsExpiryDay: d.IsExpiryDay || 'No',
+    };
+  });
+
+  // Populate slicers & DAX dropdown
+  const fStrat = document.getElementById('fStrategy');
+  RAW.strategies.forEach(s => fStrat.innerHTML += `<option value="${s.StrategyName}">${s.StrategyName}</option>`);
+  const fBrk = document.getElementById('fBroker');
+  RAW.brokers.forEach(b => fBrk.innerHTML += `<option value="${b.BrokerName}">${b.BrokerName}</option>`);
+
+  const daxSel = document.getElementById('daxMeasureSelect');
+  Object.keys(DAX_MAP).forEach(k => daxSel.innerHTML += `<option value="${k}">${k}</option>`);
+
+  render();
+}
+
+function getFilteredTrades() {
+  const sess = document.getElementById('fSession').value;
+  const s = document.getElementById('fStrategy').value;
+  const i = document.getElementById('fInstrument').value;
+  const b = document.getElementById('fBroker').value;
+  const reg = document.getElementById('fRegime').value;
+  const q = document.getElementById('fQuarter').value;
+  const exp = document.getElementById('fExpiry').value;
+  const emo = document.getElementById('fEmotion').value;
+
+  const tBtn = document.getElementById('todayToggleBtn');
+  if (tBtn) tBtn.classList.toggle('active', sess === 'TODAY');
+
+  return RAW.trades.filter(t =>
+    (sess === 'ALL' || (sess === 'TODAY' && t.Date >= '2026-12-07') || (sess === 'QUANTMAN' && t.TradeID.startsWith('QM-'))) &&
+    (s === 'ALL' || t.StrategyName === s) &&
+    (!CROSS_STRATEGY || t.StrategyName === CROSS_STRATEGY) &&
+    (i === 'ALL' || t.Instrument === i) &&
+    (b === 'ALL' || t.BrokerName === b) &&
+    (reg === 'ALL' || t.MarketRegime === reg) &&
+    (q === 'ALL' || t.Quarter === q) &&
+    (exp === 'ALL' || t.IsExpiryDay === exp) &&
+    (emo === 'ALL' || t.Emotion === emo)
+  );
+}
+
+function toggleTodayMode() {
+  const sel = document.getElementById('fSession');
+  sel.value = sel.value === 'TODAY' ? 'ALL' : 'TODAY';
+  render();
+}
+
+function computeMeasures(trades) {
+  const totalTrades = trades.length;
+  const netPnL = trades.reduce((a, t) => a + t.NetPnL, 0);
+  const grossPnL = trades.reduce((a, t) => a + t.GrossPnL, 0);
+  const costDrag = trades.reduce((a, t) => a + t.Brokerage + t.Slippage, 0);
+  const wins = trades.filter(t => t.NetPnL > 0);
+  const losses = trades.filter(t => t.NetPnL <= 0);
+  const grossProfit = wins.reduce((a, t) => a + t.NetPnL, 0);
+  const grossLoss = Math.abs(losses.reduce((a, t) => a + t.NetPnL, 0));
+  const winRate = totalTrades ? (wins.length / totalTrades) * 100 : 0;
+  const profitFactor = grossLoss ? grossProfit / grossLoss : (grossProfit > 0 ? 9.99 : 0);
+  const expectancy = totalTrades ? netPnL / totalTrades : 0;
+  const avgHold = totalTrades ? trades.reduce((a, t) => a + t.HoldingMinutes, 0) / totalTrades : 0;
+  const currentEquity = INITIAL_CAPITAL + netPnL;
+  const roi = (netPnL / INITIAL_CAPITAL) * 100;
+
+  // Daily Equity & Drawdown curve
+  const byDate = {};
+  trades.forEach(t => { byDate[t.Date] = (byDate[t.Date] || 0) + t.NetPnL; });
+  const sortedDates = Object.keys(byDate).sort();
+  let eq = INITIAL_CAPITAL, peak = INITIAL_CAPITAL, maxDD = 0;
+  const equityCurve = sortedDates.map(dt => {
+    eq += byDate[dt];
+    if (eq > peak) peak = eq;
+    const ddPct = ((eq - peak) / peak) * 100;
+    if (ddPct < maxDD) maxDD = ddPct;
+    return { date: dt, equity: eq, ddPct, dayPnL: byDate[dt] };
+  });
+
+  // Annualized Sharpe
+  const dailyRets = sortedDates.map(dt => byDate[dt] / INITIAL_CAPITAL);
+  const meanRet = dailyRets.length ? dailyRets.reduce((a, b) => a + b, 0) / dailyRets.length : 0;
+  const stdRet = dailyRets.length > 1
+    ? Math.sqrt(dailyRets.reduce((a, b) => a + Math.pow(b - meanRet, 2), 0) / dailyRets.length)
+    : 0;
+  const sharpe = stdRet ? (meanRet * Math.sqrt(252)) / stdRet : 0;
+
+  const discPnL = trades.filter(t => t.Emotion === 'DISCIPLINED' || t.Emotion === 'PATIENT')
+    .reduce((a, t) => a + t.NetPnL, 0);
+  const discAlpha = netPnL ? (discPnL / netPnL) * 100 : 0;
+
+  return {
+    totalTrades, netPnL, grossPnL, costDrag, winRate, profitFactor,
+    expectancy, avgHold, currentEquity, roi, maxDD, sharpe, discAlpha, equityCurve
+  };
+}
+
+function toggleDaxBar() {
+  const bar = document.getElementById('daxBar');
+  const btn = document.getElementById('toggleDaxBtn');
+  bar.classList.toggle('hidden');
+  btn.classList.toggle('active');
+}
+
+function updateDaxBar(name) {
+  document.getElementById('daxMeasureSelect').value = name;
+  document.getElementById('daxCode').textContent = DAX_MAP[name] || '';
+}
+
+function toggleCrossStrategy(name) {
+  CROSS_STRATEGY = (CROSS_STRATEGY === name) ? null : name;
+  render();
+}
+
+function resetAllFilters() {
+  ['fSession', 'fStrategy', 'fInstrument', 'fBroker', 'fRegime', 'fQuarter', 'fExpiry', 'fEmotion'].forEach(id => {
+    document.getElementById(id).value = 'ALL';
+  });
+  CROSS_STRATEGY = null;
+  render();
+}
+
+function applyFilters() { render(); }
+
+function switchPage(page, el) {
+  CURRENT_PAGE = page;
+  document.querySelectorAll('.pbi-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function svgLineArea(points, valueKey, color, fillRgba, height = 190, isPercent = false) {
+  if (!points.length) return '<div style="padding:40px;text-align:center;color:#64748B;font-size:12px;">No data for current filter</div>';
+  const w = 640, h = height, padL = 56, padR = 14, padT = 14, padB = 24;
+  const vals = points.map(p => p[valueKey]);
+  let minV = Math.min(...vals), maxV = Math.max(...vals);
+  if (minV === maxV) { minV -= 1; maxV += 1; }
+  const x = i => padL + (i / Math.max(1, points.length - 1)) * (w - padL - padR);
+  const y = v => padT + (1 - (v - minV) / (maxV - minV)) * (h - padT - padB);
+
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p[valueKey]).toFixed(1)}`).join(' ');
+  const baseLine = isPercent ? y(0) : h - padB;
+  const areaPath = `${linePath} L${x(points.length - 1).toFixed(1)},${baseLine.toFixed(1)} L${x(0).toFixed(1)},${baseLine.toFixed(1)} Z`;
+
+  const ticks = [maxV, (maxV + minV) / 2, minV];
+  const grid = ticks.map(tv => {
+    const ty = y(tv).toFixed(1);
+    const lbl = isPercent ? `${tv.toFixed(1)}%` : fmtINR(tv);
+    return `<line x1="${padL}" y1="${ty}" x2="${w - padR}" y2="${ty}" stroke="#E2E8F0" stroke-dasharray="3 3"/>
+            <text x="${padL - 6}" y="${+ty + 3}" text-anchor="end" font-size="10" fill="#64748B">${lbl}</text>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:${h}px;">
+    ${grid}
+    <path d="${areaPath}" fill="${fillRgba}" />
+    <path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.2" />
+    <text x="${padL}" y="${h - 6}" font-size="10" fill="#64748B">${points[0].date || ''}</text>
+    <text x="${w - padR}" y="${h - 6}" text-anchor="end" font-size="10" fill="#64748B">${points[points.length - 1].date || ''}</text>
+  </svg>`;
+}
+
+function renderExecPage(trades, m) {
+  // Strategy PnL aggregation
+  const byStrat = {};
+  trades.forEach(t => { byStrat[t.StrategyName] = (byStrat[t.StrategyName] || 0) + t.NetPnL; });
+  const stratArr = Object.entries(byStrat).sort((a, b) => b[1] - a[1]);
+  const maxAbsStrat = Math.max(1, ...stratArr.map(s => Math.abs(s[1])));
+
+  // Instrument aggregation
+  const byInstr = {};
+  trades.forEach(t => { byInstr[t.Instrument] = (byInstr[t.Instrument] || 0) + t.NetPnL; });
+  const instrArr = Object.entries(byInstr).sort((a, b) => b[1] - a[1]);
+
+  // Monthly PnL
+  const byMonth = {};
+  trades.forEach(t => {
+    const key = `${String(t.MonthNum).padStart(2, '0')}-${t.MonthName}`;
+    byMonth[key] = (byMonth[key] || 0) + t.NetPnL;
+  });
+  const monthArr = Object.entries(byMonth).sort((a, b) => a[0].localeCompare(b[0]));
+  const maxMonth = Math.max(1, ...monthArr.map(x => Math.abs(x[1])));
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi-card violet" onclick="updateDaxBar('Current Equity')">
+        <div class="kpi-title">Current Equity</div>
+        <div class="kpi-val">${fmtINR(m.currentEquity)}</div>
+        <div class="kpi-sub">ROI: ${m.roi >= 0 ? '+' : ''}${m.roi.toFixed(2)}%</div>
+      </div>
+      <div class="kpi-card ${m.netPnL >= 0 ? 'green' : 'red'}" onclick="updateDaxBar('Total Net PnL')">
+        <div class="kpi-title">Total Net PnL</div>
+        <div class="kpi-val ${m.netPnL >= 0 ? 'pos' : 'neg'}">${fmtINR(m.netPnL, true)}</div>
+        <div class="kpi-sub">${m.totalTrades} executed trades</div>
+      </div>
+      <div class="kpi-card" onclick="updateDaxBar('Win Rate %')">
+        <div class="kpi-title">Win Rate %</div>
+        <div class="kpi-val">${m.winRate.toFixed(1)}%</div>
+        <div class="kpi-sub">Expectancy: ${fmtINR(m.expectancy, true)}/tr</div>
+      </div>
+      <div class="kpi-card green" onclick="updateDaxBar('Profit Factor')">
+        <div class="kpi-title">Profit Factor</div>
+        <div class="kpi-val">${m.profitFactor.toFixed(2)}</div>
+        <div class="kpi-sub">Avg Hold: ${m.avgHold.toFixed(0)} mins</div>
+      </div>
+      <div class="kpi-card amber" onclick="updateDaxBar('Sharpe Ratio (Ann.)')">
+        <div class="kpi-title">Sharpe Ratio</div>
+        <div class="kpi-val">${m.sharpe.toFixed(2)}</div>
+        <div class="kpi-sub">Annualized (252d)</div>
+      </div>
+      <div class="kpi-card red" onclick="updateDaxBar('Max Drawdown %')">
+        <div class="kpi-title">Max Drawdown %</div>
+        <div class="kpi-val neg">${m.maxDD.toFixed(2)}%</div>
+        <div class="kpi-sub">Peak-to-trough</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Running Equity Curve (₹)</span>
+          <span class="visual-hint">DAX: [Running Equity Curve]</span>
+        </div>
+        ${svgLineArea(m.equityCurve, 'equity', '#118DFF', 'rgba(17,141,255,0.12)', 205, false)}
+      </div>
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Net PnL by Strategy (Click to Cross-Filter)</span>
+          <span class="visual-hint">${CROSS_STRATEGY ? 'Filtered: ' + CROSS_STRATEGY : 'Click any bar'}</span>
+        </div>
+        <div class="hbar-list">
+          ${stratArr.map(([name, val]) => `
+            <div class="hbar-row ${CROSS_STRATEGY === name ? 'selected' : ''}" onclick="toggleCrossStrategy('${name}')">
+              <span class="hbar-name" title="${name}">${name}</span>
+              <div class="hbar-track">
+                <div class="hbar-fill" style="width:${(Math.abs(val)/maxAbsStrat*100).toFixed(1)}%;background:${val >= 0 ? '#10B981' : '#EF4444'}"></div>
+              </div>
+              <span class="hbar-val ${val >= 0 ? 'pos' : 'neg'}">${fmtINR(val, true)}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Monthly Net PnL (2026)</span>
+          <span class="visual-hint">Dim_Date[MonthName]</span>
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:8px;height:150px;padding-top:16px;">
+          ${monthArr.map(([k, val]) => {
+            const pct = Math.max(8, (Math.abs(val) / maxMonth) * 110);
+            const lbl = k.split('-')[1];
+            return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">
+              <span style="font-size:10px;font-weight:700;color:${val >= 0 ? '#059669' : '#DC2626'}">${(val/1000).toFixed(0)}k</span>
+              <div style="width:100%;max-width:34px;height:${pct}px;background:${val >= 0 ? '#118DFF' : '#EF4444'};border-radius:4px 4px 0 0;"></div>
+              <span style="font-size:10.5px;color:#64748B;font-weight:600;">${lbl}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Net PnL by Instrument</span>
+          <span class="visual-hint">NIFTY · BANKNIFTY · STOCKS</span>
+        </div>
+        <div class="hbar-list" style="margin-top:8px;">
+          ${instrArr.map(([ins, val]) => {
+            const share = m.netPnL ? (val / m.netPnL) * 100 : 0;
+            const clr = ins === 'NIFTY' ? '#118DFF' : (ins === 'BANKNIFTY' ? '#7C3AED' : '#10B981');
+            return `<div class="hbar-row">
+              <span class="hbar-name">${ins} (${share.toFixed(0)}%)</span>
+              <div class="hbar-track">
+                <div class="hbar-fill" style="width:${Math.min(100, Math.abs(share)).toFixed(1)}%;background:${clr}"></div>
+              </div>
+              <span class="hbar-val ${val >= 0 ? 'pos' : 'neg'}">${fmtINR(val, true)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderStrategyPage(trades) {
+  const map = {};
+  trades.forEach(t => {
+    if (!map[t.StrategyName]) map[t.StrategyName] = { trades: [], instr: t.Instrument, tf: t.Timeframe, cat: t.Category };
+    map[t.StrategyName].trades.push(t);
+  });
+
+  const rows = Object.entries(map).map(([name, obj]) => {
+    const m = computeMeasures(obj.trades);
+    return { name, ...obj, ...m };
+  }).sort((a, b) => b.netPnL - a.netPnL);
+
+  const byExit = {};
+  trades.forEach(t => { byExit[t.ExitReason] = (byExit[t.ExitReason] || 0) + 1; });
+  const byRegime = {};
+  trades.forEach(t => { byRegime[t.MarketRegime] = (byRegime[t.MarketRegime] || 0) + t.NetPnL; });
+
+  return `
+    <div class="visual-card">
+      <div class="visual-header">
+        <span class="visual-title">Strategy Attribution Matrix (All 10 IGRIS Strategies)</span>
+        <span class="visual-hint">Click a row to cross-filter</span>
+      </div>
+      <div class="pbi-table-wrap">
+        <table class="pbi-table">
+          <thead>
+            <tr>
+              <th>Strategy</th><th>Category</th><th>Instrument</th><th>TF</th>
+              <th>Trades</th><th>Win Rate</th><th>Profit Factor</th><th>Expectancy</th>
+              <th>Cost Drag</th><th>Net PnL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr style="cursor:pointer" onclick="toggleCrossStrategy('${r.name}')">
+                <td><strong>${r.name}</strong></td>
+                <td><span class="pill pill-blue">${r.cat}</span></td>
+                <td>${r.instr}</td>
+                <td>${r.tf}</td>
+                <td>${r.totalTrades}</td>
+                <td>${r.winRate.toFixed(1)}%</td>
+                <td><strong>${r.profitFactor.toFixed(2)}</strong></td>
+                <td class="${r.expectancy >= 0 ? 'pos' : 'neg'}">${fmtINR(r.expectancy, true)}</td>
+                <td style="color:#64748B">${fmtINR(r.costDrag)}</td>
+                <td class="${r.netPnL >= 0 ? 'pos' : 'neg'}">${fmtINR(r.netPnL, true)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-equal">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Exit Reason Distribution</span>
+          <span class="visual-hint">Fact_Trades[ExitReason]</span>
+        </div>
+        <div class="hbar-list">
+          ${Object.entries(byExit).sort((a,b)=>b[1]-a[1]).map(([ex, cnt]) => {
+            const pct = trades.length ? (cnt / trades.length) * 100 : 0;
+            const clr = ex === 'TARGET' ? '#10B981' : (ex === 'STOP_LOSS' ? '#EF4444' : '#F59E0B');
+            return `<div class="hbar-row">
+              <span class="hbar-name">${ex}</span>
+              <div class="hbar-track"><div class="hbar-fill" style="width:${pct.toFixed(1)}%;background:${clr}"></div></div>
+              <span class="hbar-val">${cnt} (${pct.toFixed(0)}%)</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Net PnL by Market Regime</span>
+          <span class="visual-hint">Fact_Trades[MarketRegime]</span>
+        </div>
+        <div class="hbar-list">
+          ${Object.entries(byRegime).sort((a,b)=>b[1]-a[1]).map(([reg, val]) => {
+            const maxR = Math.max(1, ...Object.values(byRegime).map(Math.abs));
+            return `<div class="hbar-row">
+              <span class="hbar-name">${reg}</span>
+              <div class="hbar-track"><div class="hbar-fill" style="width:${(Math.abs(val)/maxR*100).toFixed(1)}%;background:${val>=0?'#118DFF':'#EF4444'}"></div></div>
+              <span class="hbar-val ${val>=0?'pos':'neg'}">${fmtINR(val, true)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRiskPage(trades, m) {
+  const byHour = {};
+  trades.forEach(t => { byHour[t.HourBucket] = (byHour[t.HourBucket] || 0) + t.NetPnL; });
+  const hourArr = Object.entries(byHour).sort((a, b) => a[0].localeCompare(b[0]));
+  const maxH = Math.max(1, ...hourArr.map(x => Math.abs(x[1])));
+
+  const byDay = {};
+  trades.forEach(t => { byDay[t.DayName] = (byDay[t.DayName] || 0) + t.NetPnL; });
+  const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const maxD = Math.max(1, ...dayOrder.map(d => Math.abs(byDay[d] || 0)));
+
+  // Monte Carlo SVG
+  const mc = RAW.mc;
+  const w = 620, h = 180, padL = 54, padR = 14, padT = 14, padB = 24;
+  const allVals = mc.flatMap(r => [r.p10, r.p90]);
+  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+  const mx = i => padL + (i / Math.max(1, mc.length - 1)) * (w - padL - padR);
+  const my = v => padT + (1 - (v - minV) / Math.max(1, maxV - minV)) * (h - padT - padB);
+  const p90Line = mc.map((r, i) => `${i===0?'M':'L'}${mx(i).toFixed(1)},${my(r.p90).toFixed(1)}`).join(' ');
+  const p50Line = mc.map((r, i) => `${i===0?'M':'L'}${mx(i).toFixed(1)},${my(r.p50).toFixed(1)}`).join(' ');
+  const p10Line = mc.map((r, i) => `${i===0?'M':'L'}${mx(i).toFixed(1)},${my(r.p10).toFixed(1)}`).join(' ');
+
+  return `
+    <div class="grid-equal">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Underwater Drawdown % Curve</span>
+          <span class="visual-hint">Max DD: ${m.maxDD.toFixed(2)}%</span>
+        </div>
+        ${svgLineArea(m.equityCurve, 'ddPct', '#EF4444', 'rgba(239,68,68,0.16)', 185, true)}
+      </div>
+
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">30-Day Monte Carlo Projection (1,000 Paths)</span>
+          <span class="visual-hint">P90 (Green) · P50 (Blue) · P10 (Amber)</span>
+        </div>
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:185px;">
+          <path d="${p90Line}" fill="none" stroke="#10B981" stroke-width="2" />
+          <path d="${p50Line}" fill="none" stroke="#118DFF" stroke-width="2.5" />
+          <path d="${p10Line}" fill="none" stroke="#F59E0B" stroke-width="2" stroke-dasharray="4 3" />
+          <text x="${padL}" y="${h-6}" font-size="10" fill="#64748B">Day 1</text>
+          <text x="${w-padR}" y="${h-6}" text-anchor="end" font-size="10" fill="#64748B">Day 30 (P50: ${fmtINR(mc[mc.length-1]?.p50 || 0)})</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="grid-equal">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Intraday Hourly PnL Heatmap (IST)</span>
+          <span class="visual-hint">Fact_Trades[HourBucket]</span>
+        </div>
+        <div class="hbar-list">
+          ${hourArr.map(([hr, val]) => `<div class="hbar-row">
+            <span class="hbar-name">${hr} IST</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:${(Math.abs(val)/maxH*100).toFixed(1)}%;background:${val>=0?'#10B981':'#EF4444'}"></div></div>
+            <span class="hbar-val ${val>=0?'pos':'neg'}">${fmtINR(val, true)}</span>
+          </div>`).join('')}
+        </div>
+      </div>
+
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Day-of-Week PnL (Thursday = Expiry)</span>
+          <span class="visual-hint">Dim_Date[DayName]</span>
+        </div>
+        <div class="hbar-list">
+          ${dayOrder.map(d => {
+            const val = byDay[d] || 0;
+            return `<div class="hbar-row">
+              <span class="hbar-name">${d}${d==='Thursday'?' ★':''}</span>
+              <div class="hbar-track"><div class="hbar-fill" style="width:${(Math.abs(val)/maxD*100).toFixed(1)}%;background:${val>=0?'#118DFF':'#EF4444'}"></div></div>
+              <span class="hbar-val ${val>=0?'pos':'neg'}">${fmtINR(val, true)}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderJournalPage(trades, m) {
+  const byBrk = {};
+  trades.forEach(t => {
+    if (!byBrk[t.BrokerName]) byBrk[t.BrokerName] = [];
+    byBrk[t.BrokerName].push(t);
+  });
+  const byEmo = {};
+  trades.forEach(t => { byEmo[t.Emotion] = (byEmo[t.Emotion] || 0) + t.NetPnL; });
+  const maxE = Math.max(1, ...Object.values(byEmo).map(Math.abs));
+
+  return `
+    <div class="grid-equal">
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Broker Execution & Cost Drag</span>
+          <span class="visual-hint">Total Cost Drag: ${fmtINR(m.costDrag)}</span>
+        </div>
+        <div class="pbi-table-wrap">
+          <table class="pbi-table">
+            <thead><tr><th>Broker</th><th>Trades</th><th>Win Rate</th><th>Cost Drag</th><th>Net PnL</th></tr></thead>
+            <tbody>
+              ${Object.entries(byBrk).map(([name, list]) => {
+                const bm = computeMeasures(list);
+                return `<tr>
+                  <td><strong>${name}</strong></td>
+                  <td>${bm.totalTrades}</td>
+                  <td>${bm.winRate.toFixed(1)}%</td>
+                  <td>${fmtINR(bm.costDrag)}</td>
+                  <td class="${bm.netPnL>=0?'pos':'neg'}">${fmtINR(bm.netPnL, true)}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="visual-card">
+        <div class="visual-header">
+          <span class="visual-title">Behavioral Alpha by Journal Emotion</span>
+          <span class="visual-hint">Disciplined Alpha: ${m.discAlpha.toFixed(1)}%</span>
+        </div>
+        <div class="hbar-list">
+          ${Object.entries(byEmo).sort((a,b)=>b[1]-a[1]).map(([em, val]) => `<div class="hbar-row">
+            <span class="hbar-name">${em}</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:${(Math.abs(val)/maxE*100).toFixed(1)}%;background:${val>=0?'#7C3AED':'#EF4444'}"></div></div>
+            <span class="hbar-val ${val>=0?'pos':'neg'}">${fmtINR(val, true)}</span>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="visual-card">
+      <div class="visual-header">
+        <span class="visual-title">Executed Trade Ledger (Latest 50 Filtered Trades)</span>
+        <span class="visual-hint">Showing ${Math.min(50, trades.length)} of ${trades.length}</span>
+      </div>
+      <div class="pbi-table-wrap">
+        <table class="pbi-table">
+          <thead>
+            <tr>
+              <th>TradeID</th><th>Date</th><th>Strategy</th><th>Symbol</th><th>Dir</th>
+              <th>Qty</th><th>Entry</th><th>Exit</th><th>Exit Reason</th><th>Emotion</th><th>Net PnL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${trades.slice(-50).reverse().map(t => `
+              <tr>
+                <td>${t.TradeID}</td>
+                <td>${t.Date}</td>
+                <td><strong>${t.StrategyName}</strong></td>
+                <td>${t.Symbol}</td>
+                <td><span class="pill ${t.Direction==='BUY'?'pill-green':'pill-red'}">${t.Direction}</span></td>
+                <td>${t.Quantity}</td>
+                <td>${t.EntryPrice.toFixed(2)}</td>
+                <td>${t.ExitPrice.toFixed(2)}</td>
+                <td><span class="pill pill-amber">${t.ExitReason}</span></td>
+                <td>${t.Emotion}</td>
+                <td class="${t.NetPnL>=0?'pos':'neg'}">${fmtINR(t.NetPnL, true)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function render() {
+  const trades = getFilteredTrades();
+  const m = computeMeasures(trades);
+
+  document.getElementById('rowCountBadge').textContent = `${trades.length} / ${RAW.trades.length} Trades`;
+  const chip = document.getElementById('activeCrossFilter');
+  chip.innerHTML = CROSS_STRATEGY
+    ? `<div class="active-filter-chip"><span>Cross-Filter: ${CROSS_STRATEGY}</span><button class="clear-link" onclick="toggleCrossStrategy('${CROSS_STRATEGY}')">✕</button></div>`
+    : '';
+
+  const canvas = document.getElementById('reportCanvas');
+  if (CURRENT_PAGE === 'exec') canvas.innerHTML = renderExecPage(trades, m);
+  else if (CURRENT_PAGE === 'strategy') canvas.innerHTML = renderStrategyPage(trades);
+  else if (CURRENT_PAGE === 'risk') canvas.innerHTML = renderRiskPage(trades, m);
+  else canvas.innerHTML = renderJournalPage(trades, m);
+}
+
+loadWarehouse();
+</script>
+</body>
+</html>

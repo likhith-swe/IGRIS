@@ -1,0 +1,16 @@
+model Model
+	culture: en-IN
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-IN
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation PBI_QueryOrder = ["Dim_Strategy","Dim_Broker","Dim_Date","Fact_Trades","Fact_MonteCarlo","_Measures"]
+
+ref table Dim_Strategy
+ref table Dim_Broker
+ref table Dim_Date
+ref table Fact_Trades
+ref table Fact_MonteCarlo
+ref table _Measures

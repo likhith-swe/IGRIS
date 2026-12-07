@@ -1,0 +1,74 @@
+table Dim_Date
+	lineageTag: 30000000-0000-0000-0000-000000000001
+	dataCategory: Time
+
+	column DateKey
+		dataType: int64
+		isKey
+		summarizeBy: none
+		sourceColumn: DateKey
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: dd-mmm-yyyy
+		summarizeBy: none
+		sourceColumn: Date
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+
+	column Quarter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Quarter
+
+	column MonthNum
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: MonthNum
+
+	column MonthName
+		dataType: string
+		sortByColumn: MonthNum
+		summarizeBy: none
+		sourceColumn: MonthName
+
+	column MonthYear
+		dataType: string
+		sortByColumn: MonthNum
+		summarizeBy: none
+		sourceColumn: MonthYear
+
+	column WeekOfYear
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: WeekOfYear
+
+	column DayOfWeekNum
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: DayOfWeekNum
+
+	column DayName
+		dataType: string
+		sortByColumn: DayOfWeekNum
+		summarizeBy: none
+		sourceColumn: DayName
+
+	column IsExpiryDay
+		dataType: string
+		summarizeBy: none
+		sourceColumn: IsExpiryDay
+
+	partition Dim_Date = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("data/Dim_Date.csv"),[Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Typed = Table.TransformColumnTypes(Promoted,{{"DateKey", Int64.Type}, {"Date", type date}, {"Year", Int64.Type}, {"Quarter", type text}, {"MonthNum", Int64.Type}, {"MonthName", type text}, {"MonthYear", type text}, {"WeekOfYear", Int64.Type}, {"DayOfWeekNum", Int64.Type}, {"DayName", type text}, {"IsExpiryDay", type text}})
+			in
+				Typed

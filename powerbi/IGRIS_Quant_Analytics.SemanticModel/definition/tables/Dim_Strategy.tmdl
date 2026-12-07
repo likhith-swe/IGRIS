@@ -1,0 +1,63 @@
+table Dim_Strategy
+	lineageTag: 10000000-0000-0000-0000-000000000001
+
+	column StrategyID
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: StrategyID
+
+	column StrategyName
+		dataType: string
+		summarizeBy: none
+		sourceColumn: StrategyName
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+
+	column Instrument
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Instrument
+
+	column Timeframe
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Timeframe
+
+	column Direction
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Direction
+
+	column TargetPts
+		dataType: double
+		summarizeBy: none
+		sourceColumn: TargetPts
+
+	column StopLossPts
+		dataType: double
+		summarizeBy: none
+		sourceColumn: StopLossPts
+
+	column RiskPercent
+		dataType: double
+		summarizeBy: none
+		sourceColumn: RiskPercent
+
+	column Status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Status
+
+	partition Dim_Strategy = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("data/Dim_Strategy.csv"),[Delimiter=",", Columns=10, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Typed = Table.TransformColumnTypes(Promoted,{{"StrategyID", type text}, {"StrategyName", type text}, {"Category", type text}, {"Instrument", type text}, {"Timeframe", type text}, {"Direction", type text}, {"TargetPts", type number}, {"StopLossPts", type number}, {"RiskPercent", type number}, {"Status", type text}})
+			in
+				Typed

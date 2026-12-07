@@ -1,0 +1,33 @@
+table Fact_MonteCarlo
+	lineageTag: 50000000-0000-0000-0000-000000000001
+
+	column DayStep
+		dataType: int64
+		isKey
+		summarizeBy: none
+		sourceColumn: DayStep
+
+	column P10_Conservative
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: P10_Conservative
+
+	column P50_Median
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: P50_Median
+
+	column P90_Optimistic
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: P90_Optimistic
+
+	partition Fact_MonteCarlo = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("data/Fact_MonteCarlo.csv"),[Delimiter=",", Columns=4, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Typed = Table.TransformColumnTypes(Promoted,{{"DayStep", Int64.Type}, {"P10_Conservative", type number}, {"P50_Median", type number}, {"P90_Optimistic", type number}})
+			in
+				Typed

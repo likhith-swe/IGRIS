@@ -1,0 +1,123 @@
+table Fact_Trades
+	lineageTag: 40000000-0000-0000-0000-000000000001
+
+	column TradeID
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: TradeID
+
+	column StrategyID
+		dataType: string
+		summarizeBy: none
+		sourceColumn: StrategyID
+
+	column BrokerID
+		dataType: string
+		summarizeBy: none
+		sourceColumn: BrokerID
+
+	column DateKey
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: DateKey
+
+	column EntryTime
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: EntryTime
+
+	column ExitTime
+		dataType: dateTime
+		summarizeBy: none
+		sourceColumn: ExitTime
+
+	column HourBucket
+		dataType: string
+		summarizeBy: none
+		sourceColumn: HourBucket
+
+	column Instrument
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Instrument
+
+	column Symbol
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Symbol
+
+	column Direction
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Direction
+
+	column Quantity
+		dataType: int64
+		summarizeBy: sum
+		sourceColumn: Quantity
+
+	column EntryPrice
+		dataType: double
+		summarizeBy: average
+		sourceColumn: EntryPrice
+
+	column ExitPrice
+		dataType: double
+		summarizeBy: average
+		sourceColumn: ExitPrice
+
+	column GrossPnL
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: GrossPnL
+
+	column Brokerage
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: Brokerage
+
+	column Slippage
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: Slippage
+
+	column NetPnL
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: NetPnL
+
+	column ExitReason
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ExitReason
+
+	column HoldingMinutes
+		dataType: int64
+		summarizeBy: average
+		sourceColumn: HoldingMinutes
+
+	column Emotion
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Emotion
+
+	column Confidence
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Confidence
+
+	column MarketRegime
+		dataType: string
+		summarizeBy: none
+		sourceColumn: MarketRegime
+
+	partition Fact_Trades = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("data/Fact_Trades.csv"),[Delimiter=",", Columns=22, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Typed = Table.TransformColumnTypes(Promoted,{{"TradeID", type text}, {"StrategyID", type text}, {"BrokerID", type text}, {"DateKey", Int64.Type}, {"EntryTime", type datetime}, {"ExitTime", type datetime}, {"HourBucket", type text}, {"Instrument", type text}, {"Symbol", type text}, {"Direction", type text}, {"Quantity", Int64.Type}, {"EntryPrice", type number}, {"ExitPrice", type number}, {"GrossPnL", type number}, {"Brokerage", type number}, {"Slippage", type number}, {"NetPnL", type number}, {"ExitReason", type text}, {"HoldingMinutes", Int64.Type}, {"Emotion", type text}, {"Confidence", type text}, {"MarketRegime", type text}})
+			in
+				Typed

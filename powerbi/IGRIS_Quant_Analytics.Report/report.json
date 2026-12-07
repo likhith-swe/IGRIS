@@ -1,0 +1,54 @@
+{
+  "config": "{\"version\":\"5.59\",\"themeCollection\":{\"baseTheme\":{\"name\":\"CY24SU10\",\"version\":\"5.59\",\"type\":2},\"customTheme\":{\"name\":\"IGRIS_Institutional_Theme.json\",\"version\":\"5.59\",\"type\":1}},\"activeSectionIndex\":0,\"defaultDrillFilterOtherVisuals\":true}",
+  "layoutOptimization": 0,
+  "resourcePackages": [
+    {
+      "resourcePackage": {
+        "disabled": false,
+        "items": [
+          {
+            "name": "IGRIS_Institutional_Theme.json",
+            "path": "IGRIS_Institutional_Theme.json",
+            "type": 201
+          }
+        ],
+        "name": "RegisteredResources",
+        "type": 1
+      }
+    }
+  ],
+  "sections": [
+    {
+      "displayName": "1. Executive Quant Overview",
+      "displayOption": 1,
+      "height": 720,
+      "name": "ReportSectionExec",
+      "ordinal": 0,
+      "width": 1280
+    },
+    {
+      "displayName": "2. Strategy & Alpha Attribution",
+      "displayOption": 1,
+      "height": 720,
+      "name": "ReportSectionStrategy",
+      "ordinal": 1,
+      "width": 1280
+    },
+    {
+      "displayName": "3. Risk, Drawdown & Monte Carlo",
+      "displayOption": 1,
+      "height": 720,
+      "name": "ReportSectionRisk",
+      "ordinal": 2,
+      "width": 1280
+    },
+    {
+      "displayName": "4. Execution & Trade Journal",
+      "displayOption": 1,
+      "height": 720,
+      "name": "ReportSectionJournal",
+      "ordinal": 3,
+      "width": 1280
+    }
+  ]
+}

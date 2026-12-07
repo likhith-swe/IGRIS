@@ -1,0 +1,149 @@
+table _Measures
+	lineageTag: 00000000-0000-0000-0000-000000000001
+
+	measure 'Initial Capital' = 1000000
+		formatString: "₹"#,0.00
+		displayFolder: "01. Core KPIs"
+
+	measure 'Total Net PnL' = SUM(Fact_Trades[NetPnL])
+		formatString: "₹"#,0.00;-"₹"#,0.00;"₹"0.00
+		displayFolder: "01. Core KPIs"
+
+	measure 'Total Gross PnL' = SUM(Fact_Trades[GrossPnL])
+		formatString: "₹"#,0.00
+		displayFolder: "01. Core KPIs"
+
+	measure 'Current Equity' = [Initial Capital] + [Total Net PnL]
+		formatString: "₹"#,0.00
+		displayFolder: "01. Core KPIs"
+
+	measure 'ROI %' = DIVIDE([Total Net PnL], [Initial Capital], 0)
+		formatString: 0.00%
+		displayFolder: "01. Core KPIs"
+
+	measure 'Total Trades' = COUNTROWS(Fact_Trades)
+		formatString: #,0
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Winning Trades' = CALCULATE(COUNTROWS(Fact_Trades), Fact_Trades[NetPnL] > 0)
+		formatString: #,0
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Losing Trades' = CALCULATE(COUNTROWS(Fact_Trades), Fact_Trades[NetPnL] <= 0)
+		formatString: #,0
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Win Rate %' = DIVIDE([Winning Trades], [Total Trades], 0)
+		formatString: 0.0%
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Loss Rate %' = 1 - [Win Rate %]
+		formatString: 0.0%
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Gross Profit' = CALCULATE(SUM(Fact_Trades[NetPnL]), Fact_Trades[NetPnL] > 0)
+		formatString: "₹"#,0.00
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Gross Loss' = ABS(CALCULATE(SUM(Fact_Trades[NetPnL]), Fact_Trades[NetPnL] <= 0))
+		formatString: "₹"#,0.00
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Profit Factor' = DIVIDE([Gross Profit], [Gross Loss], 0)
+		formatString: 0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Expectancy per Trade' = DIVIDE([Total Net PnL], [Total Trades], 0)
+		formatString: "₹"#,0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Avg Win' = DIVIDE([Gross Profit], [Winning Trades], 0)
+		formatString: "₹"#,0.00
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Avg Loss' = -DIVIDE([Gross Loss], [Losing Trades], 0)
+		formatString: "₹"#,0.00
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Avg Holding Mins' = AVERAGE(Fact_Trades[HoldingMinutes])
+		formatString: 0.0" min"
+		displayFolder: "02. Trade Statistics"
+
+	measure 'Execution Cost Drag' = SUM(Fact_Trades[Brokerage]) + SUM(Fact_Trades[Slippage])
+		formatString: "₹"#,0.00
+		displayFolder: "04. Execution & Journal"
+
+	measure 'Running Equity Curve' =
+		VAR CurrentDate = MAX(Dim_Date[Date])
+		RETURN
+		[Initial Capital] +
+		CALCULATE(
+			[Total Net PnL],
+			FILTER(
+				ALLSELECTED(Dim_Date[Date]),
+				Dim_Date[Date] <= CurrentDate
+			)
+		)
+		formatString: "₹"#,0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Peak Equity' =
+		VAR CurrentDate = MAX(Dim_Date[Date])
+		RETURN
+		MAXX(
+			FILTER(
+				ALLSELECTED(Dim_Date[Date]),
+				Dim_Date[Date] <= CurrentDate
+			),
+			[Running Equity Curve]
+		)
+		formatString: "₹"#,0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Drawdown INR' = [Running Equity Curve] - [Peak Equity]
+		formatString: "₹"#,0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Drawdown %' = DIVIDE([Drawdown INR], [Peak Equity], 0)
+		formatString: 0.00%
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Max Drawdown %' =
+		MINX(
+			ALLSELECTED(Dim_Date[Date]),
+			[Drawdown %]
+		)
+		formatString: 0.00%
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Sharpe Ratio (Ann.)' =
+		VAR DailyReturns =
+			ADDCOLUMNS(
+				VALUES(Dim_Date[Date]),
+				"@DailyRet", DIVIDE([Total Net PnL], [Initial Capital], 0)
+			)
+		VAR AvgRet = AVERAGEX(DailyReturns, [@DailyRet])
+		VAR StdRet = STDEVX.P(DailyReturns, [@DailyRet])
+		RETURN
+		DIVIDE(AvgRet * SQRT(252), StdRet, 0)
+		formatString: 0.00
+		displayFolder: "03. Risk & Alpha"
+
+	measure 'Disciplined Alpha %' =
+		VAR DiscPnL = CALCULATE([Total Net PnL], Fact_Trades[Emotion] IN {"DISCIPLINED", "PATIENT"})
+		RETURN
+		DIVIDE(DiscPnL, [Total Net PnL], 0)
+		formatString: 0.0%
+		displayFolder: "04. Execution & Journal"
+
+	measure 'From Today Net PnL' =
+		CALCULATE(
+			[Total Net PnL],
+			Dim_Date[Date] >= DATE(2026, 12, 7)
+		)
+		formatString: "₹"#,0.00;-"₹"#,0.00;"₹"0.00
+		displayFolder: "01. Core KPIs"
+
+	partition _Measures = calculated
+		mode: import
+		source = ROW("Dummy", 1)

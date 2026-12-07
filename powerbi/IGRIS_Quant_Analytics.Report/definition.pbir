@@ -1,0 +1,9 @@
+{
+  "version": "4.0",
+  "datasetReference": {
+    "byPath": {
+      "path": "../IGRIS_Quant_Analytics.SemanticModel"
+    },
+    "byConnection": null
+  }
+}

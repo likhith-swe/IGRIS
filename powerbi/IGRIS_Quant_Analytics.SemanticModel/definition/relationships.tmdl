@@ -1,0 +1,14 @@
+relationship Fact_Trades_Dim_Strategy
+	fromColumn: Fact_Trades.StrategyID
+	toColumn: Dim_Strategy.StrategyID
+	crossFilteringBehavior: oneDirection
+
+relationship Fact_Trades_Dim_Broker
+	fromColumn: Fact_Trades.BrokerID
+	toColumn: Dim_Broker.BrokerID
+	crossFilteringBehavior: oneDirection
+
+relationship Fact_Trades_Dim_Date
+	fromColumn: Fact_Trades.DateKey
+	toColumn: Dim_Date.DateKey
+	crossFilteringBehavior: oneDirection

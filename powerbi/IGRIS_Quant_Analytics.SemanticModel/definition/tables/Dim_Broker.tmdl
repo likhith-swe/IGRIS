@@ -1,0 +1,43 @@
+table Dim_Broker
+	lineageTag: 20000000-0000-0000-0000-000000000001
+
+	column BrokerID
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: BrokerID
+
+	column BrokerName
+		dataType: string
+		summarizeBy: none
+		sourceColumn: BrokerName
+
+	column Adapter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Adapter
+
+	column Status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Status
+
+	column AvgLatencyMs
+		dataType: int64
+		summarizeBy: average
+		sourceColumn: AvgLatencyMs
+
+	column FlatFeeINR
+		dataType: double
+		summarizeBy: average
+		sourceColumn: FlatFeeINR
+
+	partition Dim_Broker = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("data/Dim_Broker.csv"),[Delimiter=",", Columns=6, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Typed = Table.TransformColumnTypes(Promoted,{{"BrokerID", type text}, {"BrokerName", type text}, {"Adapter", type text}, {"Status", type text}, {"AvgLatencyMs", Int64.Type}, {"FlatFeeINR", type number}})
+			in
+				Typed

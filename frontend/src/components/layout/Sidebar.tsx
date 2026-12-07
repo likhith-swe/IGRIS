@@ -29,6 +29,7 @@ const navItems = [
   { label: 'Risk Control', href: '/dashboard/risk', icon: ShieldAlert },
   { label: 'Observability', href: '/dashboard/observability', icon: Eye },
   { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3 },
+  { label: 'Power BI Studio', href: '/dashboard/powerbi', icon: PieChart },
   { label: 'Trade Journal', href: '/dashboard/journal', icon: BookOpenText },
   { label: 'AI Assistant', href: '/dashboard/ai-assistant', icon: Bot },
   { label: 'Marketplace', href: '/dashboard/marketplace', icon: Store },
