@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuthStore } from '../../../store/auth';
+import { API_BASE_URL, ENGINE_BASE_URL, getErrorMessage } from '../../../lib/api';
 import { 
   Play, BarChart2, ShieldAlert, Activity, RefreshCw, Calendar, 
   CircleDollarSign, ArrowUpRight, ArrowDownRight, Layers, FileSpreadsheet, Percent
@@ -72,8 +73,9 @@ export default function Backtesting() {
     // Fetch user strategies to populate selector
     const loadStrats = async () => {
       try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/strategies`, {
-          headers: { 'Authorization': `Bearer ${accessToken}` },
+        const res = await fetch(`${API_BASE_URL}/api/strategies`, {
+          credentials: 'include',
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
         });
         const data = await res.json();
         if (res.ok && data.length > 0) {
@@ -116,13 +118,17 @@ export default function Backtesting() {
     const strategyName = stratObj ? stratObj.name : 'IGRIS';
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/dashboard/metrics`); // dummy ping to verify server connectivity
-      
-      // We directly dispatch to FastAPI engine running on port 8000
-      // In live docker setups, backend Express proxies this, or we query directly.
-      const engineRes = await fetch(`${process.env.NEXT_PUBLIC_ENGINE_URL || 'http://localhost:8000'}/engine/backtest`, {
+      await fetch(`${API_BASE_URL}/api/dashboard/metrics`, {
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+
+      const engineRes = await fetch(`${ENGINE_BASE_URL}/engine/backtest`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
           strategy_name: strategyName,
           params: {},
@@ -142,9 +148,9 @@ export default function Backtesting() {
       }
 
       setResults(data);
-    } catch (err: any) {
-      // High-Fidelity Mock results generator if Python FastAPI is offline/not connected
-      console.log("Using backup simulator calculations:", err.message);
+    } catch (err: unknown) {
+      // Demo simulator fallback if FastAPI engine is offline/unauthenticated
+      console.log('Using demo simulator fallback calculations:', getErrorMessage(err));
       setTimeout(() => {
         const winRate = 60.5;
         const initialCap = parseFloat(capital) || 100000;

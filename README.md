@@ -1,6 +1,6 @@
-# IGRIS - Algorithmic Trading & Research Platform
+# IGRIS - Algorithmic Trading Research & Simulation Workspace
 
-An institutional-grade, microservice-based quantitative research and trading execution workspace designed for hedge funds, prop trading desks, and professional quantitative engineers.
+A multi-service quantitative research, deterministic backtesting, simulated execution, and Power BI analytics workspace built with Next.js 15, Express, FastAPI, PostgreSQL/Prisma, and Redis.
 
 ---
 
@@ -8,14 +8,18 @@ An institutional-grade, microservice-based quantitative research and trading exe
 
 ```mermaid
 graph TD
-    UI[Next.js 15 Web Console + Power BI Studio] -->|HTTP/WS| API[Express Gateway Node]
-    API -->|Sync SQL| DB[PostgreSQL / Prisma DB]
-    API -->|Pub/Sub| EB[Redis Streams Event Bus]
-    EB -->|Signals/Ticks| QE[FastAPI Quant Engine]
-    QE -->|Execution Adapters| BR[Dhan / Zerodha / OpenAlgo / AngelOne / AliceBlue]
-    DB -->|Star-Schema ETL| PBI[Power BI PBIP Semantic Model & DAX]
-    PBI -->|4-Page Report| RPT[IGRIS_Quant_Analytics.pbip]
+    UI[Next.js 15 Web Console] -->|HTTP/Cookie+JWT| API[Express Gateway Node :5000]
+    API -->|Prisma SQL| DB[PostgreSQL Database :5432]
+    API -.->|Optional Auth / Health| QE[FastAPI Quant Engine :8000]
+    QE -->|Streams & Kill Switch| RD[Redis :6379]
+    QE -->|PAPER / LIVE Adapters| BR[Dhan / Zerodha / OpenAlgo / AngelOne]
+    PBI[Power BI PBIP + Star-Schema CSVs] -->|4-Page Studio| RPT[IGRIS_Quant_Analytics.pbip]
 ```
+
+> **Note on Execution & Data Modes:**
+> - **Execution Mode**: Defaults to `EXECUTION_MODE=PAPER`, where broker adapters (`Dhan`, `Zerodha`, `OpenAlgo`, `AngelOne`) validate non-empty credentials and return `SIMULATED` paper fills without transmitting real orders. Live order HTTP calls run only when `EXECUTION_MODE=LIVE` and valid broker credentials are supplied (AngelOne SmartAPI live HTTP routing is not yet implemented and returns HTTP `501`).
+> - **Backtesting**: `BacktestEngine` runs on reproducible seeded synthetic GBM candles (`data_source: "SYNTHETIC_GBM"`) when historical tick storage is not connected.
+> - **Power BI Analytics**: Includes both a `.pbip` Semantic Model (`powerbi/`) and an interactive browser preview with `10` built-in strategy templates plus `2` Quantman strategies (`Nifty Momentum Strategy`, `Trend Buying (Chanakyastra)`) scraped into `powerbi/data/`.
 
 ---
 
@@ -23,76 +27,60 @@ graph TD
 
 ```
 igris/
-├── backend/            # Express gateway API (Authentication & SQL CRUD)
-├── database/           # Relational migrations and Prisma ORM schemas
-├── engine/             # FastAPI High Performance execution server & solvers
-├── frontend/           # Next.js 15 Tailwind UI desktop-first terminal (with Power BI Studio)
-├── powerbi/            # Power BI Project (.pbip), TMDL Semantic Model, DAX & CSV Warehouse
-├── strategies/         # Strategy sandbox dynamic plugins directory
-└── warehouse/          # Log ledger store for auditing ticks/orders
+├── backend/            # Express API gateway (JWT + httpOnly cookie auth, Prisma CRUD, Helmet, rate-limit)
+├── database/           # Canonical Prisma ORM schema (database/prisma/schema.prisma)
+├── engine/             # FastAPI execution & quant engine, deterministic backtester, Redis risk state, tests
+│   └── strategies/     # Canonical strategy definitions (IGRIS, Momentum Catcher)
+├── frontend/           # Next.js 15 Tailwind desktop terminal & strategy workspace
+├── powerbi/            # Power BI Project (.pbip), TMDL Semantic Model, DAX measures & CSV warehouse
+├── plugins/            # Validated plugin registry directory
+└── .planning/          # Get Shit Done (GSD) phased roadmap, state & verification tracking
 ```
 
 ---
 
-## 3. Platform Capabilities
+## 3. Core Capabilities
 
-- **Market Data Service**: Centralized WebSocket connection pooler streaming ticks, Greeks, and order depths.
-- **Microservice Event Bus**: Fully decoupled Redis Streams pub-sub system.
-- **Multi-Broker Integrations**: Ready adapters for Dhan HQ, Zerodha Kite, OpenAlgo, AngelOne SmartAPI, and AliceBlue (Quantman strategy sync).
-- **Power BI Quant Analytics (`powerbi/`)**: Enterprise Star-Schema `.pbip` Semantic Model (`Fact_Trades`, `Fact_MonteCarlo`, `Dim_Strategy`, `Dim_Broker`, `Dim_Date`), 20+ DAX measures, `From Today` session filtering, and an interactive 4-page Power BI Report Studio across 12 strategies.
-- **Risk Management Service**: Math solver calculating Kelly Criterion and ATR position sizes alongside daily loss limits and holiday filters.
-- **Portfolio Optimizer**: Solves correlation matrices and Efficient Frontier weights.
-- **Backtesting & Monte Carlo Lab**: Out-of-sample Walk Forward Optimizations, parameter stability profiles, and random slippage simulations.
-- **AI Research Copilot**: Quantitative NLP router explaining trade logs, drawdowns, and recommending sizing adjustments.
+- **Authenticated Quant Engine**: FastAPI endpoints (`/broker/*`, `/engine/*`) require HS256 Bearer JWT authentication (`JWT_SECRET` enforced fail-fast at startup), and Nginx blocks public `/engine/` access (`403`).
+- **Gated Plugin Registry**: `/engine/plugins/install` is disabled by default (`ENABLE_PLUGIN_INSTALL=false`) and enforces category allowlists, regex names, path-traversal checks, and Python AST validation (not an OS-level VM sandbox).
+- **Persistent Risk Engine**: Kill switch state and daily realized loss tracking persist in Redis (`igris:risk:kill_switch`) with an atomic local-file fallback, plus Kelly Criterion and ATR sizing calculators.
+- **Broker Adapters**: Explicit `PAPER` simulation vs `LIVE` adapters for **Zerodha Kite**, **Dhan HQ**, **OpenAlgo**, and **AngelOne SmartAPI** (4 adapters).
+- **Backtesting & Monte Carlo**: Seeded deterministic GBM backtesting (`BacktestEngine`) and configurable `n_simulations` Monte Carlo bootstrapper (`MonteCarloSimulator`).
+- **Power BI Analytics (`powerbi/`)**: Star-schema `.pbip` model (`Fact_Trades`, `Fact_MonteCarlo`, `Dim_Strategy`, `Dim_Broker`, `Dim_Date`), 20+ DAX measures, `From Today` session filtering, and 4-page interactive preview.
 
 ---
 
 ## 4. Quick Start Guide
 
 ### Environment Setup
-Create a `.env` file inside `backend/` and `engine/` based on the corresponding `.env.example` templates.
+Copy `.env.example` to `.env` (and configure `backend/.env` and `engine/.env`) with strong `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` values. Services fail fast at startup if required secrets are missing.
 
-### Docker Composition (Recommended)
-Spin up the entire system (Database, Cache, API server, Quant Engine, Nginx proxy):
+### Docker Compose
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
-### Manual Development Launch
-1. **Prisma DB Migration**:
-   ```bash
-   cd database
-   npx prisma db push
-   ```
-2. **Boot API Gateway**:
+### Local Development
+1. **Prisma DB Sync**:
    ```bash
    cd backend
-   npm run dev
+   npm install
+   npx prisma db push --schema=../database/prisma/schema.prisma
    ```
-3. **Boot Quant Engine**:
+2. **Boot API Gateway (port 5000)**:
    ```bash
-   cd engine
-   .venv/bin/python -m uvicorn app.main:app --port 8000 --reload
+   cd backend && npm run dev
    ```
-4. **Boot Web Terminal**:
+3. **Boot Quant Engine (port 8000)**:
    ```bash
-   cd frontend
-   npm run dev
+   cd engine && .venv/bin/python -m uvicorn app.main:app --port 8000 --reload
+   ```
+4. **Boot Web Terminal (port 3000)**:
+   ```bash
+   cd frontend && npm install && npm run dev
    ```
 
 ---
 
-## 5. Development SDK
-Igris includes a Python developer SDK allowing custom strategies and indicators plugins:
-```python
-from sdk import BaseQuantPlugin
-
-class CustomStrategy(BaseQuantPlugin):
-    def initialize(self, config):
-        self.period = config.get("period", 14)
-```
-
----
-
-## 6. License & Contributions
+## 5. License & Contributions
 Distributed under the MIT License. See [LICENSE](LICENSE) and [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

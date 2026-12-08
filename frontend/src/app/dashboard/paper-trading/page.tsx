@@ -169,11 +169,16 @@ export default function PaperTrading() {
       {/* Title */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-            High-Fidelity Paper Replay
-          </h1>
-          <p className="text-xs text-[#64748b]">
-            Replay candle metrics and match mock orders against ticks in real-time.
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
+              High-Fidelity Paper Replay
+            </h1>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 font-mono text-[10px] font-bold">
+              SIMULATED DEMO REPLAY
+            </span>
+          </div>
+          <p className="text-xs text-[#64748b] mt-1">
+            Simulated candle replay and paper order matching (demo ticks — no live broker orders sent).
           </p>
         </div>
 

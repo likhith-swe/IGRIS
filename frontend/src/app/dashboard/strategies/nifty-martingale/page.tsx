@@ -180,16 +180,16 @@ export default function NiftyMartingaleStrategyPage() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-slate-200/80 gap-2 overflow-x-auto">
         {[
-          { id: 'LIVE_EXECUTION', label: '⚡ Fresh Live Session (₹5L Base)' },
-          { id: 'OVERVIEW', label: '📊 2.5-Yr Backtest Report' },
-          { id: 'SIGNALS', label: '🔍 25 Indicator Signals (88%)' },
-          { id: 'MARTINGALE', label: '🎲 x2 Martingale Matrix' },
-          { id: 'DRAWDOWN', label: '📉 Drawdown Recovery Table' },
-          { id: 'HEATMAP', label: '🗓 Monthly Heatmap' },
+          { id: 'LIVE_EXECUTION' as const, label: '⚡ Fresh Live Session (₹5L Base)' },
+          { id: 'OVERVIEW' as const, label: '📊 2.5-Yr Backtest Report' },
+          { id: 'SIGNALS' as const, label: '🔍 25 Indicator Signals (88%)' },
+          { id: 'MARTINGALE' as const, label: '🎲 x2 Martingale Matrix' },
+          { id: 'DRAWDOWN' as const, label: '📉 Drawdown Recovery Table' },
+          { id: 'HEATMAP' as const, label: '🗓 Monthly Heatmap' },
         ].map(tab => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
+            onClick={() => setActiveTab(tab.id)}
             className={`px-4 py-2.5 text-xs font-semibold transition-all border-b-2 cursor-pointer ${
               activeTab === tab.id
                 ? 'border-[#7c3aed] text-[#7c3aed] bg-[#7c3aed]/5'

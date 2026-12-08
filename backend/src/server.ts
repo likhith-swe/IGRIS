@@ -1,12 +1,11 @@
 import app from './app';
+import { env } from './config/env';
 
-const PORT = process.env.PORT || 5000;
-
-const server = app.listen(PORT, () => {
+const server = app.listen(env.PORT, () => {
   console.log(`======================================================`);
   console.log(`IGRIS - ORCHESTRATION BACKEND ACTIVE`);
-  console.log(`Port: ${PORT}`);
-  console.log(`Mode: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`Port: ${env.PORT}`);
+  console.log(`Mode: ${env.NODE_ENV} | DB: ${env.USE_MOCK_DB ? 'MOCK' : 'POSTGRESQL'}`);
   console.log(`Timestamp: ${new Date().toISOString()}`);
   console.log(`======================================================`);
 });

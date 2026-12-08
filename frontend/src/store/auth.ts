@@ -1,58 +1,77 @@
 import { create } from 'zustand';
+import { API_BASE_URL } from '../lib/api';
 
-interface User {
+export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
 }
 
 interface AuthState {
-  user: User | null;
+  user: AuthUser | null;
   accessToken: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
-  setAuth: (user: User, accessToken: string, refreshToken: string) => void;
+  setAuth: (user: AuthUser, accessToken: string) => void;
   clearAuth: () => void;
 }
 
+/**
+ * Auth Store:
+ * Never persists accessToken or refreshToken to localStorage.
+ * Refresh tokens are managed server-side via httpOnly cookies & tokenStore revocation.
+ */
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   accessToken: null,
-  refreshToken: null,
   isAuthenticated: false,
-  setAuth: (user, accessToken, refreshToken) => {
-    // Save to localStorage for persistence
+  setAuth: (user, accessToken) => {
     if (typeof window !== 'undefined') {
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
-      localStorage.setItem('user', JSON.stringify(user));
-    }
-    set({ user, accessToken, refreshToken, isAuthenticated: true });
-  },
-  clearAuth: () => {
-    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('igris_user', JSON.stringify(user));
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
     }
-    set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
+    set({ user, accessToken, isAuthenticated: true });
+  },
+  clearAuth: () => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('igris_user');
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('user');
+      fetch(`${API_BASE_URL}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => undefined);
+    }
+    set({ user: null, accessToken: null, isAuthenticated: false });
   },
 }));
 
-// Helper to hydrate the store from localStorage on mount
-export const hydrateAuth = () => {
+export const hydrateAuth = async () => {
   if (typeof window === 'undefined') return;
-  
-  const accessToken = localStorage.getItem('accessToken');
-  const refreshToken = localStorage.getItem('refreshToken');
-  const userStr = localStorage.getItem('user');
 
-  if (accessToken && refreshToken && userStr) {
-    try {
-      const user = JSON.parse(userStr);
-      useAuthStore.setState({ user, accessToken, refreshToken, isAuthenticated: true });
-    } catch (e) {
-      console.error('Error hydrating auth state:', e);
+  const userStr = sessionStorage.getItem('igris_user');
+  if (!userStr) return;
+
+  try {
+    const user = JSON.parse(userStr) as AuthUser;
+    // Restore short-lived in-memory access token via httpOnly refresh cookie
+    const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { accessToken?: string };
+      if (data.accessToken) {
+        useAuthStore.setState({ user, accessToken: data.accessToken, isAuthenticated: true });
+        return;
+      }
     }
+  } catch {
+    // Session expired or backend offline
   }
+  sessionStorage.removeItem('igris_user');
 };

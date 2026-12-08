@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuthStore } from '../../../store/auth';
+import { API_BASE_URL, getErrorMessage } from '../../../lib/api';
 import { 
   Code2, Plus, RefreshCw, BarChart2, ShieldAlert, Award, PlayCircle, CheckCircle2, ChevronRight, X, Zap, Flame
 } from 'lucide-react';
@@ -142,19 +143,20 @@ export default function StrategiesList() {
   const fetchStrategies = async () => {
     if (!accessToken) return;
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/strategies`, {
-        headers: { 'Authorization': `Bearer ${accessToken}` },
+      const res = await fetch(`${API_BASE_URL}/api/strategies`, {
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       });
-      const data = await res.json();
+      const data = (await res.json()) as Strategy[];
       if (res.ok && Array.isArray(data) && data.length > 0) {
-        const hasScalper = data.some((s: any) => s.id === 'nifty-scalper');
+        const hasScalper = data.some((s) => s.id === 'nifty-scalper');
         if (!hasScalper) {
           setStrategies([DEFAULT_STRATEGIES[0], DEFAULT_STRATEGIES[1], ...data]);
         } else {
           setStrategies(data);
         }
       }
-    } catch (err: any) {
+    } catch {
       // Keep DEFAULT_STRATEGIES intact
     }
   };
@@ -181,20 +183,22 @@ export default function StrategiesList() {
     setComparing(true);
     setError(null);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/strategies/compare`, {
+      const res = await fetch(`${API_BASE_URL}/api/strategies/compare`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({ strategyIds: selectedIds }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as ComparisonResult[] & { error?: string };
       if (!res.ok) throw new Error(data.error || 'Failed to compare.');
       
       setComparisonResults(data);
       setCompareModal(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Unable to compare strategies right now.'));
       const fallback = selectedIds.map((id, index) => {
         const s = strategies.find(x => x.id === id);
         const winRate = 62 + index * 3;

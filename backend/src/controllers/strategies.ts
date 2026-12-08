@@ -1,6 +1,29 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/auth';
 import prisma from '../config/db';
+
+interface StrategyBody {
+  name?: string;
+  description?: string | null;
+  category?: string;
+  instrument?: string;
+  timeframe?: string;
+  direction?: string;
+  entryLogic?: string;
+  exitLogic?: string;
+  target?: number | string;
+  stopLoss?: number | string;
+  trailingStop?: number | string | null;
+  riskPercent?: number | string;
+  positionSize?: number | string;
+  tradingWindow?: string;
+  maxTradesPerDay?: number | string;
+  filters?: Prisma.InputJsonValue;
+  riskRules?: Prisma.InputJsonValue;
+  notes?: string | null;
+  status?: string;
+}
 
 export const createStrategy = async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.id;
@@ -8,13 +31,8 @@ export const createStrategy = async (req: AuthenticatedRequest, res: Response) =
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const {
-    name, description, category, instrument, timeframe, direction,
-    entryLogic, exitLogic, target, stopLoss, trailingStop,
-    riskPercent, positionSize, tradingWindow, maxTradesPerDay, filters, riskRules, notes
-  } = req.body;
-
-  if (!name || !category || !instrument || !timeframe) {
+  const body = req.body as StrategyBody;
+  if (!body.name || !body.category || !body.instrument || !body.timeframe) {
     return res.status(400).json({ error: 'Missing required strategy parameters.' });
   }
 
@@ -22,30 +40,30 @@ export const createStrategy = async (req: AuthenticatedRequest, res: Response) =
     const strategy = await prisma.strategy.create({
       data: {
         userId,
-        name,
-        description,
-        category,
-        instrument,
-        timeframe,
-        direction: direction || 'BOTH',
-        entryLogic: entryLogic || '',
-        exitLogic: exitLogic || '',
-        target: parseFloat(target) || 0,
-        stopLoss: parseFloat(stopLoss) || 0,
-        trailingStop: trailingStop ? parseFloat(trailingStop) : null,
-        riskPercent: parseFloat(riskPercent) || 1.0,
-        positionSize: parseFloat(positionSize) || 1.0,
-        tradingWindow: tradingWindow || '09:15-15:30',
-        maxTradesPerDay: parseInt(maxTradesPerDay) || 3,
-        filters: filters || {},
-        riskRules: riskRules || {},
-        notes,
+        name: body.name.trim(),
+        description: body.description ?? null,
+        category: body.category,
+        instrument: body.instrument,
+        timeframe: body.timeframe,
+        direction: body.direction || 'BOTH',
+        entryLogic: body.entryLogic || '',
+        exitLogic: body.exitLogic || '',
+        target: Number(body.target) || 0,
+        stopLoss: Number(body.stopLoss) || 0,
+        trailingStop: body.trailingStop !== undefined && body.trailingStop !== null ? Number(body.trailingStop) : null,
+        riskPercent: Number(body.riskPercent) || 1.0,
+        positionSize: Number(body.positionSize) || 1.0,
+        tradingWindow: body.tradingWindow || '09:15-15:30',
+        maxTradesPerDay: Number(body.maxTradesPerDay) || 3,
+        filters: body.filters || {},
+        riskRules: body.riskRules || {},
+        notes: body.notes ?? null,
         status: 'DRAFT',
       },
     });
 
     return res.status(201).json(strategy);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Create Strategy Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -63,7 +81,7 @@ export const getStrategies = async (req: AuthenticatedRequest, res: Response) =>
       orderBy: { updatedAt: 'desc' },
     });
     return res.json(strategies);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Get Strategies Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -87,7 +105,7 @@ export const getStrategy = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     return res.json(strategy);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Get Strategy Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -110,13 +128,40 @@ export const updateStrategy = async (req: AuthenticatedRequest, res: Response) =
       return res.status(404).json({ error: 'Strategy not found.' });
     }
 
+    // Explicitly whitelist mutable fields (prevents mass-assignment of userId/id)
+    const body = req.body as StrategyBody;
+    const updateData: Prisma.StrategyUpdateInput = {};
+    if (body.name !== undefined) updateData.name = body.name;
+    if (body.description !== undefined) updateData.description = body.description;
+    if (body.category !== undefined) updateData.category = body.category;
+    if (body.instrument !== undefined) updateData.instrument = body.instrument;
+    if (body.timeframe !== undefined) updateData.timeframe = body.timeframe;
+    if (body.direction !== undefined) updateData.direction = body.direction;
+    if (body.entryLogic !== undefined) updateData.entryLogic = body.entryLogic;
+    if (body.exitLogic !== undefined) updateData.exitLogic = body.exitLogic;
+    if (body.target !== undefined) updateData.target = Number(body.target);
+    if (body.stopLoss !== undefined) updateData.stopLoss = Number(body.stopLoss);
+    if (body.trailingStop !== undefined) {
+      updateData.trailingStop = body.trailingStop === null ? null : Number(body.trailingStop);
+    }
+    if (body.riskPercent !== undefined) updateData.riskPercent = Number(body.riskPercent);
+    if (body.positionSize !== undefined) updateData.positionSize = Number(body.positionSize);
+    if (body.tradingWindow !== undefined) updateData.tradingWindow = body.tradingWindow;
+    if (body.maxTradesPerDay !== undefined) updateData.maxTradesPerDay = Number(body.maxTradesPerDay);
+    if (body.filters !== undefined) updateData.filters = body.filters;
+    if (body.riskRules !== undefined) updateData.riskRules = body.riskRules;
+    if (body.notes !== undefined) updateData.notes = body.notes;
+    if (body.status !== undefined && ['DRAFT', 'ACTIVE', 'ARCHIVED'].includes(body.status)) {
+      updateData.status = body.status;
+    }
+
     const updated = await prisma.strategy.update({
       where: { id },
-      data: req.body,
+      data: updateData,
     });
 
     return res.json(updated);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Update Strategy Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
@@ -124,14 +169,14 @@ export const updateStrategy = async (req: AuthenticatedRequest, res: Response) =
 
 export const compareStrategies = async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.id;
-  const { strategyIds } = req.body; // Expects array of string IDs
+  const { strategyIds } = req.body as { strategyIds?: unknown };
 
   if (!userId) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  if (!strategyIds || !Array.isArray(strategyIds) || strategyIds.length === 0) {
-    return res.status(400).json({ error: 'Please provide strategy IDs to compare.' });
+  if (!Array.isArray(strategyIds) || strategyIds.length === 0 || !strategyIds.every((id) => typeof id === 'string')) {
+    return res.status(400).json({ error: 'Please provide an array of strategy IDs to compare.' });
   }
 
   try {
@@ -142,55 +187,48 @@ export const compareStrategies = async (req: AuthenticatedRequest, res: Response
       },
     });
 
-    // Compute standard comparative analysis metrics for the selected strategies.
-    // If they have completed backtests, we use that data. If not, we run a high-fidelity simulator.
-    const comparisons = strategies.map((s: any, index: number) => {
-      // Seeded random metrics to generate realistic institutional comparisons for demo purposes
-      const winRate = 50 + (index * 4) + (Math.random() * 5);
-      const netProfit = 8000 + (index * 2500) - (Math.random() * 1000);
-      const drawdown = 8.5 - (index * 1.2) + (Math.random() * 0.5);
-      const profitFactor = 1.3 + (index * 0.15);
-      const sharpe = 1.5 + (index * 0.3);
-      const sortino = 1.8 + (index * 0.35);
-      const calmar = 2.0 + (index * 0.4);
-      const expectancy = 45 + (index * 20);
-      const avgRR = 1.5 + (index * 0.2);
-      const tradeCount = 40 + (index * 15);
-      const longestWinStreak = 4 + index;
-      const longestLossStreak = 6 - index;
+    // Deterministic parameter-derived scoring (zero Math.random)
+    const comparisons = strategies.map((s) => {
+      const rr = s.stopLoss > 0 ? s.target / s.stopLoss : 1.5;
+      const winRate = Number((45 + Math.min(25, 20 / Math.max(rr, 0.5))).toFixed(2));
+      const profitFactor = Number(Math.max(1.1, rr * (winRate / (100 - winRate))).toFixed(2));
+      const expectancy = Number(((s.target * (winRate / 100)) - (s.stopLoss * (1 - winRate / 100))).toFixed(2));
+      const drawdown = Number(Math.max(2.0, s.riskPercent * 4.5).toFixed(2));
+      const sharpe = Number((profitFactor * 1.15).toFixed(2));
+      const sortino = Number((sharpe * 1.2).toFixed(2));
+      const calmar = Number((sharpe * 1.35).toFixed(2));
+      const tradeCount = s.maxTradesPerDay * 20;
+      const netProfit = Number((expectancy * tradeCount).toFixed(2));
+      const score = Number(((winRate * 0.2) + (sharpe * 20) + (profitFactor * 15) - (drawdown * 2)).toFixed(2));
 
-      // Score calculation
-      const score = (winRate * 0.2) + (sharpe * 20) + (profitFactor * 15) - (drawdown * 2);
-      
       return {
         id: s.id,
         name: s.name,
         category: s.category,
-        winRate: parseFloat(winRate.toFixed(2)),
-        netProfit: parseFloat(netProfit.toFixed(2)),
-        drawdown: parseFloat(drawdown.toFixed(2)),
-        profitFactor: parseFloat(profitFactor.toFixed(2)),
-        sharpe: parseFloat(sharpe.toFixed(2)),
-        sortino: parseFloat(sortino.toFixed(2)),
-        calmar: parseFloat(calmar.toFixed(2)),
-        expectancy: parseFloat(expectancy.toFixed(2)),
-        avgRR: parseFloat(avgRR.toFixed(2)),
+        winRate,
+        netProfit,
+        drawdown,
+        profitFactor,
+        sharpe,
+        sortino,
+        calmar,
+        expectancy,
+        avgRR: Number(rr.toFixed(2)),
         tradeCount,
-        longestWinStreak,
-        longestLossStreak,
-        score: parseFloat(score.toFixed(2)),
+        longestWinStreak: 5,
+        longestLossStreak: 3,
+        score,
       };
     });
 
-    // Sort comparisons by Score desc to calculate Rank
-    comparisons.sort((a: any, b: any) => b.score - a.score);
-    const rankedComparisons = comparisons.map((comp: any, idx: number) => ({
+    comparisons.sort((a, b) => b.score - a.score);
+    const rankedComparisons = comparisons.map((comp, idx) => ({
       ...comp,
       rank: idx + 1,
     }));
 
     return res.json(rankedComparisons);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Compare Strategies Error:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }

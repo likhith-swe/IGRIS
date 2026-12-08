@@ -238,17 +238,17 @@ export default function PluginMarketplace() {
  {/* Interactive Pushable Category Cards */}
  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
  {[
- { key: 'STRATEGY', label: 'Strategies', count: categoryCounts.STRATEGY, icon: Cpu, desc: 'Nifty Martingale, Straddles, Momentum' },
- { key: 'INDICATOR', label: 'Indicators', count: categoryCounts.INDICATOR, icon: Layers, desc: '25 Signal Grid, VWAP, Supertrend, CPR' },
- { key: 'RISK', label: 'Risk Models', count: categoryCounts.RISK, icon: Shield, desc: 'Martingale x2, Kelly, Kill Switch' },
- { key: 'BROKER', label: 'Broker Adapters', count: categoryCounts.BROKER, icon: Network, desc: 'AngelOne, Zerodha, Dhan, Fyers' },
+ { key: 'STRATEGY' as const, label: 'Strategies', count: categoryCounts.STRATEGY, icon: Cpu, desc: 'Nifty Martingale, Straddles, Momentum' },
+ { key: 'INDICATOR' as const, label: 'Indicators', count: categoryCounts.INDICATOR, icon: Layers, desc: '25 Signal Grid, VWAP, Supertrend, CPR' },
+ { key: 'RISK' as const, label: 'Risk Models', count: categoryCounts.RISK, icon: Shield, desc: 'Martingale x2, Kelly, Kill Switch' },
+ { key: 'BROKER' as const, label: 'Broker Adapters', count: categoryCounts.BROKER, icon: Network, desc: 'AngelOne, Zerodha, Dhan, OpenAlgo' },
  ].map(cat => {
  const Icon = cat.icon;
  const isSelected = selectedCategory === cat.key;
  return (
  <button 
  key={cat.key} 
- onClick={() => setSelectedCategory(cat.key as any)}
+ onClick={() => setSelectedCategory(cat.key)}
  className={`card p-5 rounded-lg flex items-center gap-4 text-left transition-all group border ${
  isSelected 
  ? 'border-[#22d3ee] bg-[#7c3aed]/5 shadow-[0_0_15px_rgba(34,211,238,0.15)]' 
@@ -279,15 +279,15 @@ export default function PluginMarketplace() {
  <div className="flex items-center gap-2 border-b border-white/30 pb-3 text-xs overflow-x-auto">
  <span className="text-[#64748b] font-mono text-[10px] mr-2">FILTER BY:</span>
  {[
- { key: 'ALL', label: 'All Modules' },
- { key: 'STRATEGY', label: 'Strategies (Nifty AI)' },
- { key: 'INDICATOR', label: '25 Indicators' },
- { key: 'RISK', label: 'Risk Models' },
- { key: 'BROKER', label: 'Broker Adapters' },
+ { key: 'ALL' as const, label: 'All Modules' },
+ { key: 'STRATEGY' as const, label: 'Strategies (Nifty AI)' },
+ { key: 'INDICATOR' as const, label: '25 Indicators' },
+ { key: 'RISK' as const, label: 'Risk Models' },
+ { key: 'BROKER' as const, label: 'Broker Adapters' },
  ].map(tab => (
  <button
  key={tab.key}
- onClick={() => setSelectedCategory(tab.key as any)}
+ onClick={() => setSelectedCategory(tab.key)}
  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all border ${
  selectedCategory === tab.key
  ? 'bg-[#7c3aed] text-black border-[#22d3ee]'

@@ -50,11 +50,16 @@ export default function ObservabilityUI() {
       
       {/* Title */}
       <div>
-        <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-          System Observability & Monitoring
-        </h1>
-        <p className="text-xs text-[#64748b]">
-          Track quantitative service health metrics, system performance, memory usages, and stream latencies.
+        <div className="flex items-center gap-2 flex-wrap">
+          <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
+            System Observability &amp; Monitoring
+          </h1>
+          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 font-mono text-[10px] font-bold">
+            SIMULATED DEMO TELEMETRY
+          </span>
+        </div>
+        <p className="text-xs text-[#64748b] mt-1">
+          Simulated service health preview (demo UI telemetry — connect Prometheus/Grafana for live node metrics).
         </p>
       </div>
 

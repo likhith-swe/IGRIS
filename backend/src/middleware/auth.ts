@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'igris-quant-secret-key-institutional-grade';
+import { env } from '../config/env';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -16,19 +15,28 @@ export const authenticateJWT = (
   next: NextFunction
 ): void => {
   const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const cookieToken = (req.cookies as Record<string, string> | undefined)?.igris_access_token;
+  const token = bearerToken || cookieToken;
 
-  if (authHeader) {
-    const token = authHeader.split(' ')[1]; // Bearer <token>
-
-    jwt.verify(token, JWT_SECRET, (err, user) => {
-      if (err) {
-        return res.status(403).json({ error: 'Token is invalid or expired.' });
-      }
-
-      req.user = user as { id: string; email: string };
-      next();
-    });
-  } else {
-    res.status(401).json({ error: 'Authorization header is missing.' });
+  if (!token) {
+    res.status(401).json({ error: 'Authorization token is missing.' });
+    return;
   }
+
+  jwt.verify(token, env.JWT_SECRET, (err, user) => {
+    if (err || !user || typeof user === 'string') {
+      res.status(403).json({ error: 'Token is invalid or expired.' });
+      return;
+    }
+
+    const payload = user as { id?: string; email?: string };
+    if (!payload.id || !payload.email) {
+      res.status(403).json({ error: 'Malformed token claims.' });
+      return;
+    }
+
+    req.user = { id: payload.id, email: payload.email };
+    next();
+  });
 };

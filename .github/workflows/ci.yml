@@ -11,90 +11,117 @@ jobs:
   frontend-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      
+      - uses: actions/checkout@v4
+
       - name: Setup Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: |
           cd frontend
-          npm install --legacy-peer-deps
+          npm ci
 
-      - name: Type check
+      - name: Type check & Lint
         run: |
           cd frontend
           npx tsc --noEmit
+          npm run lint
 
   # 2. Backend Gateway verification checks
   backend-check:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/igris_quant?schema=public
+      JWT_SECRET: ci-test-jwt-secret-key-minimum-32-characters
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-key-minimum-32-chars
+      ALLOWED_ORIGINS: http://localhost:3000
+      USE_MOCK_DB: 'true'
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
         run: |
           cd backend
-          npm install
+          npm ci
 
-      - name: Verify Prisma schemas
-        env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/igris_quant?schema=public"
+      - name: Validate & Generate Prisma schema
         run: |
           cd backend
           npx prisma validate --schema=../database/prisma/schema.prisma
+          npx prisma generate --schema=../database/prisma/schema.prisma
 
-      - name: Build TypeScript
+      - name: Build & Run Backend Security Tests
         run: |
           cd backend
-          npx tsc --noEmit
+          npm run build
+          npm test
 
-  # 3. Python Quant Engine validation
+  # 3. Python Quant Engine validation (with live Redis service)
   engine-check:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/engine
+      PYTHONPATH: ${{ github.workspace }}/engine
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET: ci-test-jwt-secret-key-minimum-32-characters
+      ENCRYPTION_KEY: ci-test-encryption-key-32-chars-ok
+      EXECUTION_MODE: PAPER
+      ENABLE_PLUGIN_INSTALL: 'false'
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: engine/requirements.txt
 
       - name: Install dependencies
         run: |
           cd engine
           pip install -r requirements.txt
 
-      - name: Run import checks
+      - name: Run import & unit test suites
         run: |
           cd engine
           python test_load.py
+          python -m unittest discover -s tests -p "test_*.py" -v
 
-      - name: Run unit tests suite
-        run: |
-          cd engine
-          python -m unittest discover -s tests -p "test_*.py"
-
-  # 4. Docker compose build validation
+  # 4. Docker compose configuration validation
   docker-check:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-postgres-password
+      DATABASE_URL: postgresql://postgres:ci-postgres-password@db:5432/igris_quant?schema=public
+      JWT_SECRET: ci-test-jwt-secret-key-minimum-32-characters
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-key-minimum-32-chars
+      ENCRYPTION_KEY: ci-test-encryption-key-32-chars-ok
+      ALLOWED_ORIGINS: http://localhost:3000
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Validate Docker Compose Config
         run: |
-          docker compose config
+          docker compose config -q
+          docker compose -f docker-compose.prod.yml config -q

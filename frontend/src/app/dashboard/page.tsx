@@ -60,7 +60,7 @@ export default function DashboardHome() {
               Overview
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#7c3aed]/10 text-[#7c3aed] font-mono text-[11px] font-bold border border-[#7c3aed]/20">
-              {isFreshMode ? 'FRESH 0 MODE' : 'DEMO MODE'}
+              {isFreshMode ? 'FRESH 0 MODE (DEMO TICKER)' : 'SIMULATED DEMO MODE'}
             </span>
           </div>
           <p className="text-xs text-[#64748b] mt-0.5 font-medium">

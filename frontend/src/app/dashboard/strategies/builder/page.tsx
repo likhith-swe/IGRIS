@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '../../../../store/auth';
+import { API_BASE_URL, getErrorMessage } from '../../../../lib/api';
 import { 
   FileCode2, ShieldAlert, Cpu, Layers, DollarSign, Calendar, Eye, Save, AlertCircle
 } from 'lucide-react';
@@ -49,11 +50,12 @@ export default function StrategyBuilder() {
     setSuccess(false);
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/strategies`, {
+      const res = await fetch(`${API_BASE_URL}/api/strategies`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
           name,
@@ -84,8 +86,8 @@ export default function StrategyBuilder() {
       setTimeout(() => {
         router.push('/dashboard/strategies');
       }, 1500);
-    } catch (err: any) {
-      setError(err.message || 'Strategy creation failed.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Strategy creation failed.'));
     } finally {
       setLoading(false);
     }

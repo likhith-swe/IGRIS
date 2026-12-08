@@ -1,14 +1,12 @@
-version: "3.8"
-
 services:
   db:
     image: postgres:15-alpine
     container_name: igris-db
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: igris_quant
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-igris_quant}
     ports:
       - "5432:5432"
     volumes:
@@ -23,8 +21,8 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: igris-backend
     restart: always
     ports:
@@ -32,11 +30,11 @@ services:
     environment:
       - PORT=5000
       - NODE_ENV=production
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/igris_quant?schema=public
-      - REDIS_URL=redis://redis:6379/0
-      - JWT_SECRET=igris-quant-secret-key-institutional-grade-secure-key-2026
-      - JWT_REFRESH_SECRET=igris-quant-refresh-secret-key-institutional-grade-secure-key-2026
-      - ALLOWED_ORIGINS=http://localhost,http://localhost:3000
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL must be set in .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set in .env}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost,http://localhost:3000}
     depends_on:
       - db
       - redis
@@ -48,13 +46,16 @@ services:
     container_name: igris-engine
     restart: always
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/igris_quant?schema=public
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-      - JWT_SECRET=igris-quant-secret-key-institutional-grade-secure-key-2026
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL must be set in .env}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/0}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env}
+      - EXECUTION_MODE=${EXECUTION_MODE:-PAPER}
+      - ENABLE_PLUGIN_INSTALL=${ENABLE_PLUGIN_INSTALL:-false}
     depends_on:
       - db
       - redis

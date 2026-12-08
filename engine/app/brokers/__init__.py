@@ -4,16 +4,15 @@ from .zerodha import ZerodhaKiteAdapter
 from .dhan import DhanAdapter
 from .angleone import AngelOneAdapter
 
+
 def get_broker_adapter(broker_name: str) -> BaseBrokerAdapter:
-    name = broker_name.upper()
+    name = broker_name.strip().upper()
     if name == "OPENALGO":
         return OpenAlgoAdapter()
-    elif name == "ZERODHA" or name == "KITE":
+    if name in ("ZERODHA", "KITE"):
         return ZerodhaKiteAdapter()
-    elif name == "DHAN":
+    if name == "DHAN":
         return DhanAdapter()
-    elif name == "ANGELONE":
+    if name == "ANGELONE":
         return AngelOneAdapter()
-    else:
-        # Default fallback to OpenAlgo for dynamic/other mock systems
-        return OpenAlgoAdapter()
+    raise ValueError(f"Unsupported broker adapter: '{broker_name}'. Supported: ZERODHA, DHAN, OPENALGO, ANGELONE.")

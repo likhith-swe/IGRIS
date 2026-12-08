@@ -4,18 +4,20 @@ services:
     env: node
     plan: free
     rootDir: backend
-    buildCommand: npm install --include=dev && npx prisma db push && npm run build
+    buildCommand: npm ci --include=dev && npx prisma generate --schema=../database/prisma/schema.prisma && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: 5001
+        value: 5000
       - key: DATABASE_URL
         fromDatabase:
           name: igris-db
           property: connectionString
       - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: ALLOWED_ORIGINS
         value: "https://frontend-topaz-pi-51.vercel.app"

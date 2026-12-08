@@ -67,11 +67,16 @@ export default function MarketDashboard() {
       {/* Title */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-            Live Market Option Chain
-          </h1>
-          <p className="text-xs text-[#64748b]">
-            Real-time options greeks, open interest distributions, and sector breadths scans.
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
+              Live Market Option Chain
+            </h1>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 font-mono text-[10px] font-bold">
+              SIMULATED DEMO FEED
+            </span>
+          </div>
+          <p className="text-xs text-[#64748b] mt-1">
+            Simulated options greeks and open interest preview (connect live broker WebSocket for production feed).
           </p>
         </div>
 

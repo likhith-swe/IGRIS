@@ -203,6 +203,9 @@ export default function NiftyScalperConsole() {
                 <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 font-mono text-[10px] font-bold border border-indigo-500/30 flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-indigo-600" /> DELTA HEDGE READY
                 </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 font-mono text-[10px] font-bold border border-amber-500/30">
+                  SIMULATED DEMO CONSOLE
+                </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 font-medium">
                 Sub-second option scalping with optional OTM Wing Delta Hedging. Locks drawdown to a strict rupee cap.

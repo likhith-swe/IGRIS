@@ -1,8 +1,7 @@
-function uuidv4() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-    const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
-    return v.toString(16);
-  });
+import crypto from 'crypto';
+
+function uuidv4(): string {
+  return crypto.randomUUID();
 }
 
 const defaultUserId = "75185753-53f1-477e-978c-1e3ccc6ca8e5";
@@ -25,8 +24,8 @@ export interface MockStrategy {
   positionSize: number;
   tradingWindow: string;
   maxTradesPerDay: number;
-  filters: any;
-  riskRules: any;
+  filters: Record<string, unknown>;
+  riskRules: Record<string, unknown>;
   notes: string | null;
   version: number;
   status: string;
@@ -162,7 +161,7 @@ export const mockPrisma = {
       }
       return null;
     },
-    create: async (args: { data: any }) => {
+    create: async (args: { data: { email: string; password: string; name?: string | null } }) => {
       const newUser: MockUser = {
         id: uuidv4(),
         email: args.data.email,
@@ -179,18 +178,22 @@ export const mockPrisma = {
   strategy: {
     count: async () => store.strategies.length,
     findMany: async (args?: { where?: { userId?: string } }) => {
+      if (args?.where?.userId) {
+        return store.strategies.filter((s) => s.userId === args.where!.userId);
+      }
       return store.strategies;
     },
     findFirst: async (args: { where: { id?: string; name?: string; userId?: string } }) => {
-      if (args.where.id) {
-        return store.strategies.find(s => s.id === args.where.id) || null;
-      }
-      if (args.where.name) {
-        return store.strategies.find(s => s.name === args.where.name) || null;
-      }
-      return null;
+      return (
+        store.strategies.find((s) => {
+          if (args.where.id && s.id !== args.where.id) return false;
+          if (args.where.name && s.name !== args.where.name) return false;
+          if (args.where.userId && s.userId !== args.where.userId) return false;
+          return true;
+        }) || null
+      );
     },
-    create: async (args: { data: any }) => {
+    create: async (args: { data: Partial<MockStrategy> & { name: string; category: string; instrument: string; timeframe: string; direction: string; target: number; stopLoss: number } }) => {
       const newStrat: MockStrategy = {
         id: uuidv4(),
         userId: args.data.userId || defaultUserId,
@@ -220,7 +223,7 @@ export const mockPrisma = {
       store.strategies.push(newStrat);
       return newStrat;
     },
-    update: async (args: { where: { id: string }; data: any }) => {
+    update: async (args: { where: { id: string }; data: Partial<MockStrategy> }) => {
       const idx = store.strategies.findIndex(s => s.id === args.where.id);
       if (idx !== -1) {
         store.strategies[idx] = {

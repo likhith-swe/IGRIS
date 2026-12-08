@@ -1,34 +1,26 @@
 FROM node:20-bookworm-slim
 
-# Install PostgreSQL client, server, and clean up logs
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    postgresql \
-    postgresql-contrib \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
-# Copy dependency configs
-COPY package.json package-lock.json* ./
+# Copy package manifests and install dependencies deterministically
+COPY backend/package.json backend/package-lock.json* ./backend/
+WORKDIR /app/backend
+RUN npm ci --omit=dev
 
-RUN npm install
+# Copy canonical Prisma schema and backend source
+WORKDIR /app
+COPY database/prisma ./database/prisma
+COPY backend/ ./backend/
 
-# Copy source code and database configurations
-COPY . .
+WORKDIR /app/backend
+RUN npm install --include=dev typescript @types/node && \
+    npx prisma generate --schema=../database/prisma/schema.prisma && \
+    npm run build && \
+    chmod +x start.sh
 
-# Generate Prisma Client
-RUN npm run prisma:generate
-
-# Build typescript source
-RUN npm run build
-
-# Make start.sh executable
-RUN chmod +x start.sh
-
-# Set environment variables
 ENV NODE_ENV=production
-ENV PORT=8080
+ENV PORT=5000
 
-EXPOSE 8080
+EXPOSE 5000
 
 CMD ["./start.sh"]

@@ -1,25 +1,47 @@
 import os
+from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+# Load local .env if present (never overrides already-injected process env)
+load_dotenv(os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")), ".env"), override=False)
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "IGRIS Engine"
     API_V1_STR: str = "/api/v1"
-    
-    # Database
+
+    # Database & Redis
     DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/igris_quant?schema=public")
-    
-    # Redis & Celery
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     CELERY_BROKER_URL: str = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
     CELERY_RESULT_BACKEND: str = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
-    
-    # Security
-    ENCRYPTION_KEY: str = os.getenv("ENCRYPTION_KEY", "b'XW45T-qV_nZ4j9v8e3r2k-6q1w5e_r8y2u3i4o5p6a='")
-    
-    # API Secret Key
-    JWT_SECRET: str = os.getenv("JWT_SECRET", "igris-quant-secret-key-institutional-grade")
+
+    # Security — fail fast if missing; no hardcoded secret fallbacks
+    ENCRYPTION_KEY: str = os.getenv("ENCRYPTION_KEY", "")
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "")
+    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
+
+    # Execution & Plugin Safety
+    EXECUTION_MODE: str = os.getenv("EXECUTION_MODE", "PAPER")  # PAPER or LIVE
+    ENABLE_PLUGIN_INSTALL: bool = os.getenv("ENABLE_PLUGIN_INSTALL", "false").lower() == "true"
+
+    @field_validator("JWT_SECRET")
+    @classmethod
+    def validate_jwt_secret(cls, value: str) -> str:
+        if not value or len(value.strip()) < 16:
+            raise ValueError("FATAL: JWT_SECRET environment variable must be set (minimum 16 characters).")
+        return value
+
+    @field_validator("ENCRYPTION_KEY")
+    @classmethod
+    def validate_encryption_key(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("FATAL: ENCRYPTION_KEY environment variable must be set.")
+        return value
 
     class Config:
         case_sensitive = True
+
 
 settings = Settings()
