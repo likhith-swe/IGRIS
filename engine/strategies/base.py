@@ -9,11 +9,12 @@ class BaseStrategy:
     def __init__(self, name: str, params: Dict[str, Any]):
         self.name = name
         self.params = params
-        self.target = params.get("target", 0.0)
-        self.stop_loss = params.get("stop_loss", 0.0)
+        self.target = float(params.get("target") or 40.0)
+        self.stop_loss = float(params.get("stop_loss") or 20.0)
         self.trailing_stop = params.get("trailing_stop", None)
-        self.position_size = params.get("position_size", 1.0)
-        self.risk_percent = params.get("risk_percent", 1.0)
+        self.position_size = float(params.get("position_size") or 1.0)
+        self.risk_percent = float(params.get("risk_percent") or 1.0)
+        self.direction = str(params.get("direction") or "BOTH").upper()
 
     def calculate_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
         """
@@ -63,11 +64,20 @@ class BaseStrategy:
 
     def on_candle(self, df: pd.DataFrame) -> Tuple[Optional[str], str]:
         """
-        Processes the dataframe containing historical data up to the current candle.
-        Returns:
-            signal: "BUY", "SELL", or None
-            message: Execution remarks
+        Default trend/momentum crossover rule using precomputed EMA/RSI indicators.
         """
+        if len(df) < 22:
+            return None, "Warming up indicators."
+
+        prev = df.iloc[-2]
+        curr = df.iloc[-1]
+        bullish_cross = prev["ema_9"] <= prev["ema_20"] and curr["ema_9"] > curr["ema_20"]
+        bearish_cross = prev["ema_9"] >= prev["ema_20"] and curr["ema_9"] < curr["ema_20"]
+
+        if bullish_cross and curr["rsi_14"] >= 50 and self.direction in ("BOTH", "LONG"):
+            return "BUY", "EMA 9/20 bullish crossover with RSI confirmation."
+        if bearish_cross and curr["rsi_14"] <= 50 and self.direction in ("BOTH", "SHORT"):
+            return "SELL", "EMA 9/20 bearish crossover with RSI confirmation."
         return None, "No signal triggered."
 
     def check_exit(self, position: Dict[str, Any], current_row: pd.Series) -> Tuple[bool, str]:

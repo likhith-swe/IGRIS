@@ -1,530 +1,203 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import { 
-  Play, Pause, FastForward, RotateCcw, Plus, Activity, BookOpen, AlertTriangle, 
-  TrendingUp, CircleDollarSign, Check, X, ShieldCheck
-} from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { CandleChart } from "@/components/charts";
+import { Chip, Field, Kpi, KpiGrid, Notice, PageHead, Panel, Seg, Table } from "@/components/ui";
+import { cx, inr, istTime, num, tone } from "@/lib/format";
+import { blackScholes, genCandles } from "@/lib/quant";
 
-import { useCapitalStore } from '../../../store/capital';
+type Side = "BUY" | "SELL";
+type Pos = { qty: number; avg: number };
+type Ord = { id: number; t: number; sym: string; side: Side; type: "MARKET" | "LIMIT"; qty: number; limit?: number; fill?: number; status: "FILLED" | "PENDING" | "CANCELLED"; tag?: string };
+type Book = { pos: Record<string, Pos>; orders: Ord[]; realized: number };
 
-interface Order {
-  id: string;
-  time: string;
-  symbol: string;
-  action: 'BUY' | 'SELL';
-  type: 'MARKET' | 'LIMIT';
-  qty: number;
-  price: number;
-  status: 'PENDING' | 'EXECUTED' | 'CANCELLED';
-}
+const N = 420;
+const START = 40;
+const CANDLES = genCandles({ seed: 99, n: N, s0: 24350, tf: 1, start: "2025-06-09", vol: 0.14, drift: 0 });
+const ATM = Math.round(CANDLES[START].c / 50) * 50;
+const SYMS = ["NIFTY", `NIFTY ${ATM} CE`, `NIFTY ${ATM} PE`, `NIFTY ${ATM + 100} CE`, `NIFTY ${ATM - 100} PE`];
 
-interface Position {
-  id: string;
-  symbol: string;
-  action: 'BUY' | 'SELL';
-  qty: number;
-  entryPrice: number;
-  currentPrice: number;
-  pnl: number;
+const priceOf = (sym: string, spot: number, idx: number) => {
+  if (sym === "NIFTY") return spot;
+  const [, k, t] = sym.split(" ");
+  const T = Math.max(2 - idx / 375, 0.3) / 365;
+  return blackScholes(spot, Number(k), T, 0.065, 0.14, t as "CE" | "PE").price;
+};
+const r05 = (n: number) => Math.round(n * 20) / 20;
+
+function applyFill(b: Book, side: Side, sym: string, qty: number, px: number) {
+  const p = b.pos[sym] ?? { qty: 0, avg: 0 };
+  const sgn = side === "BUY" ? 1 : -1;
+  let { qty: q, avg } = p;
+  let realized = b.realized;
+  if (q === 0 || Math.sign(q) === sgn) {
+    avg = (avg * Math.abs(q) + px * qty) / (Math.abs(q) + qty);
+    q += sgn * qty;
+  } else {
+    const close = Math.min(Math.abs(q), qty);
+    realized += (px - avg) * close * Math.sign(q);
+    const nq = q + sgn * qty;
+    if (nq === 0) avg = 0;
+    else if (Math.sign(nq) !== Math.sign(q)) avg = px;
+    q = nq;
+  }
+  const pos = { ...b.pos, [sym]: { qty: q, avg } };
+  if (q === 0) delete pos[sym];
+  return { pos, realized };
 }
 
 export default function PaperTrading() {
-  const { capital } = useCapitalStore();
-  // Replay states
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [speed, setSpeed] = useState<1 | 2 | 5 | 10>(1);
-  const [candleCount, setCandleCount] = useState(42);
-  const [lastTickPrice, setLastTickPrice] = useState(24300.50);
+  const [idx, setIdx] = useState(START);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<"1x" | "2x" | "5x" | "10x">("2x");
+  const [book, setBook] = useState<Book>({ pos: {}, orders: [], realized: 0 });
+  const [seq, setSeq] = useState(1);
+  const [t, setT] = useState({ sym: SYMS[1], side: "BUY" as Side, qty: "65", type: "MARKET" as "MARKET" | "LIMIT", limit: "" });
+  const [err, setErr] = useState<Record<string, string>>({});
 
-  // Trade States
-  const [symbol, setSymbol] = useState('NIFTY26JUL24300CE');
-  const [action, setAction] = useState<'BUY' | 'SELL'>('BUY');
-  const [qty, setQty] = useState(50);
-  const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT'>('MARKET');
-  const [limitPrice, setLimitPrice] = useState('120');
+  const spot = CANDLES[idx].c;
+  const px = (sym: string) => priceOf(sym, spot, idx);
 
-  // Ledger States
-  const [orders, setOrders] = useState<Order[]>([
-    { id: 'ORD_001', time: '09:20:15', symbol: 'NIFTY26JUL24300CE', action: 'BUY', type: 'MARKET', qty: 50, price: 118.50, status: 'EXECUTED' },
-    { id: 'ORD_002', time: '10:05:42', symbol: 'BANKNIFTY26JUL52400PE', action: 'BUY', type: 'LIMIT', qty: 30, price: 210.00, status: 'EXECUTED' },
-  ]);
-  const [positions, setPositions] = useState<Position[]>([
-    { id: 'POS_001', symbol: 'NIFTY26JUL24300CE', action: 'BUY', qty: 50, entryPrice: 118.50, currentPrice: 124.30, pnl: 290.00 },
-    { id: 'POS_002', symbol: 'BANKNIFTY26JUL52400PE', action: 'BUY', qty: 30, entryPrice: 210.00, currentPrice: 224.50, pnl: 435.00 },
-  ]);
-
-  const [floatingPnL, setFloatingPnL] = useState(725.00);
-
-  // Replay ticker effect
   useEffect(() => {
-    if (!isPlaying) return;
-
-    const intervalTime = 3000 / speed;
-    const interval = setInterval(() => {
-      // Simulate price ticks
-      setCandleCount(c => c + 1);
-      setLastTickPrice(p => {
-        const delta = (Math.random() - 0.5) * 6;
-        const newPrice = Number((p + delta).toFixed(2));
-        
-        // Update positions prices and PnL
-        setPositions(prev => 
-          prev.map(pos => {
-            const tickDelta = (Math.random() - 0.48) * 2;
-            const newPosPrice = Number((pos.currentPrice + tickDelta).toFixed(2));
-            const multiplier = pos.action === 'BUY' ? 1 : -1;
-            const newPnl = Number(((newPosPrice - pos.entryPrice) * pos.qty * multiplier).toFixed(2));
-            return { ...pos, currentPrice: newPosPrice, pnl: newPnl };
-          })
-        );
-        return newPrice;
-      });
-    }, intervalTime);
-
-    return () => clearInterval(interval);
-  }, [isPlaying, speed]);
-
-  // Update total floating PnL
-  useEffect(() => {
-    const total = positions.reduce((acc, pos) => acc + pos.pnl, 0);
-    setFloatingPnL(Number(total.toFixed(2)));
-  }, [positions]);
-
-  const handlePlaceOrder = (e: React.FormEvent) => {
-    e.preventDefault();
-    const timeNow = new Date().toTimeString().split(' ')[0];
-    const fillPrice = orderType === 'MARKET' ? lastTickPrice : parseFloat(limitPrice);
-    const orderId = `ORD_${Math.floor(100 + Math.random() * 900)}`;
-
-    const newOrder: Order = {
-      id: orderId,
-      time: timeNow,
-      symbol,
-      action,
-      type: orderType,
-      qty,
-      price: fillPrice,
-      status: 'EXECUTED',
-    };
-
-    setOrders(prev => [newOrder, ...prev]);
-
-    // Check if position exists to aggregate, else create new
-    setPositions(prev => {
-      const existingIdx = prev.findIndex(x => x.symbol === symbol && x.action === action);
-      if (existingIdx > -1) {
-        const existing = prev[existingIdx];
-        const newQty = existing.qty + qty;
-        const newEntry = Number(((existing.entryPrice * existing.qty + fillPrice * qty) / newQty).toFixed(2));
-        const updated = [...prev];
-        updated[existingIdx] = {
-          ...existing,
-          qty: newQty,
-          entryPrice: newEntry,
-          currentPrice: fillPrice,
-          pnl: 0,
-        };
-        return updated;
-      }
-      return [
-        ...prev,
-        {
-          id: `POS_${Math.floor(100 + Math.random() * 900)}`,
-          symbol,
-          action,
-          qty,
-          entryPrice: fillPrice,
-          currentPrice: fillPrice,
-          pnl: 0,
+    if (!playing) return;
+    const ms = 1000 / Number(speed.replace("x", ""));
+    const id = setInterval(() => {
+      setIdx((prev) => {
+        if (prev >= N - 1) {
+          setPlaying(false);
+          return prev;
         }
-      ];
+        const nextIdx = prev + 1;
+        const nextSpot = CANDLES[nextIdx].c;
+        setBook((b) => {
+          let nb = b;
+          let changed = false;
+          const orders = b.orders.map((o) => {
+            if (o.status !== "PENDING" || o.limit === undefined) return o;
+            const p = priceOf(o.sym, nextSpot, nextIdx);
+            if (o.side === "BUY" ? p <= o.limit : p >= o.limit) {
+              const f = applyFill(nb, o.side, o.sym, o.qty, o.limit);
+              nb = { ...nb, pos: f.pos, realized: f.realized };
+              changed = true;
+              return { ...o, status: "FILLED" as const, fill: o.limit };
+            }
+            return o;
+          });
+          return changed ? { ...nb, orders } : b;
+        });
+        return nextIdx;
+      });
+    }, ms);
+    return () => clearInterval(id);
+  }, [playing, speed]);
+
+  const place = (sym: string, side: Side, qty: number, type: "MARKET" | "LIMIT", limit?: number, tag?: string) => {
+    const base: Ord = { id: seq, t: CANDLES[idx].t, sym, side, type, qty, limit, status: "PENDING", tag };
+    setSeq((s) => s + 1);
+    setBook((b) => {
+      if (type === "MARKET") {
+        const p = r05(priceOf(sym, spot, idx) + (side === "BUY" ? 0.5 : -0.5));
+        const f = applyFill(b, side, sym, qty, p);
+        return { pos: f.pos, realized: f.realized, orders: [{ ...base, status: "FILLED", fill: p }, ...b.orders] };
+      }
+      return { ...b, orders: [base, ...b.orders] };
     });
   };
 
-  const handleClosePosition = (posId: string) => {
-    const pos = positions.find(x => x.id === posId);
-    if (!pos) return;
-    
-    // Create exit order
-    const timeNow = new Date().toTimeString().split(' ')[0];
-    const newOrder: Order = {
-      id: `ORD_${Math.floor(100 + Math.random() * 900)}`,
-      time: timeNow,
-      symbol: pos.symbol,
-      action: pos.action === 'BUY' ? 'SELL' : 'BUY',
-      type: 'MARKET',
-      qty: pos.qty,
-      price: pos.currentPrice,
-      status: 'EXECUTED',
-    };
-    
-    setOrders(prev => [newOrder, ...prev]);
-    setPositions(prev => prev.filter(x => x.id !== posId));
-  };
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const er: Record<string, string> = {};
+    const q = Number(t.qty);
+    if (!Number.isInteger(q) || q <= 0) er.qty = "Whole units > 0.";
+    const l = Number(t.limit);
+    if (t.type === "LIMIT" && !(l > 0)) er.limit = "Enter a limit price.";
+    setErr(er);
+    if (Object.keys(er).length) return;
+    place(t.sym, t.side, q, t.type, t.type === "LIMIT" ? l : undefined);
+  }
+
+  const rows = Object.entries(book.pos).map(([sym, p]) => ({ sym, ...p, ltp: px(sym), pnl: (px(sym) - p.avg) * p.qty }));
+  const floating = rows.reduce((s, r) => s + r.pnl, 0);
+  const view = useMemo(() => CANDLES.slice(Math.max(0, idx - 59), idx + 1), [idx]);
+  const idxPos = book.pos["NIFTY"];
 
   return (
-    <div className="space-y-8 relative z-10">
-      
-      {/* Title */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-              High-Fidelity Paper Replay
-            </h1>
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 font-mono text-[10px] font-bold">
-              SIMULATED DEMO REPLAY
-            </span>
-          </div>
-          <p className="text-xs text-[#64748b] mt-1">
-            Simulated candle replay and paper order matching (demo ticks — no live broker orders sent).
-          </p>
+    <>
+      <PageHead idx="10 · Simulate" title={<>Paper <em className="text-mute">replay</em></>} kicker="Step through a seeded 1-minute NIFTY tape and trade it with paper orders. Fills are simulated against the replayed price plus 0.5 pt slippage." sim simLabel="SIMULATED DEMO · REPLAY">
+        <div className="flex items-center gap-3">
+          <button className="btn btn-solid" onClick={() => setPlaying((p) => !p)} disabled={idx >= N - 1}>{playing ? "❚❚ Pause" : "▶ Play"}</button>
+          <button className="btn" onClick={() => { setPlaying(false); setIdx(START); }}>↺ Restart</button>
+          <Seg size="sm" value={speed} onChange={setSpeed} options={(["1x", "2x", "5x", "10x"] as const).map((v) => ({ value: v, label: v }))} />
         </div>
+      </PageHead>
 
-        {/* Replay Controls panel */}
-        <div className="flex items-center gap-3 /80 border border-white/30 px-4 py-2 rounded-xl ">
-          <button
-            onClick={() => setIsPlaying(!isPlaying)}
-            className={`p-2 rounded-lg transition-all ${
-              isPlaying ? 'bg-[#ef4444]/10 text-[#ef4444]' : 'bg-[#10b981]/10 text-[#10b981]'
-            }`}
-            title={isPlaying ? 'Pause Replay' : 'Play Replay'}
-          >
-            {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-          </button>
-          
-          <div className="h-6 w-[1px] bg-gray-800" />
-          
-          <div className="flex gap-1.5">
-            {([1, 2, 5, 10] as const).map(s => (
-              <button
-                key={s}
-                onClick={() => setSpeed(s)}
-                className={`px-2.5 py-1 rounded text-[10px] font-mono font-bold ${
-                  speed === s ? 'bg-[#7c3aed] text-[#1a1a2e]' : ' text-[#94a3b8] hover:text-[#1a1a2e]'
-                }`}
-              >
-                {s}x
-              </button>
-            ))}
-          </div>
+      <KpiGrid cols={4} className="mb-4">
+        <Kpi label="Candle" value={`${idx + 1} / ${N}`} sub={istTime(CANDLES[idx].t)} />
+        <Kpi big label="Spot price" value={num(spot)} sub="NIFTY · synthetic" />
+        <Kpi label="Floating PnL" value={inr(floating, { sign: true, d: 2 })} tone={tone(floating)} />
+        <Kpi label="Realised PnL" value={inr(book.realized, { sign: true, d: 2 })} tone={tone(book.realized)} />
+      </KpiGrid>
 
-          <div className="h-6 w-[1px] bg-gray-800" />
+      <div className="mb-4 grid gap-4 xl:grid-cols-[1fr_340px]">
+        <Panel title="Replay · NIFTY 1m" idx="A" right={<Chip tone="warn">SYNTHETIC TAPE</Chip>}>
+          <CandleChart candles={view} height={360} levels={idxPos ? [{ price: idxPos.avg, label: `AVG ${idxPos.avg.toFixed(1)}`, color: "var(--ember)" }] : []} />
+        </Panel>
 
-          <div className="text-xs font-mono text-[#94a3b8]">
-            Candle: <span className="text-[#1a1a2e] font-bold">{candleCount}</span>
-          </div>
-        </div>
+        <Panel title="Order ticket" idx="B">
+          <form onSubmit={submit} className="space-y-5">
+            <Field label="Symbol"><select className="inp" value={t.sym} onChange={(e) => setT({ ...t, sym: e.target.value })}>{SYMS.map((s) => <option key={s}>{s}</option>)}</select></Field>
+            <div className="flex gap-3">
+              <Seg value={t.side} onChange={(v) => setT({ ...t, side: v })} options={[{ value: "BUY", label: "Buy" }, { value: "SELL", label: "Sell" }]} />
+              <Seg value={t.type} onChange={(v) => setT({ ...t, type: v })} options={[{ value: "MARKET", label: "Market" }, { value: "LIMIT", label: "Limit" }]} />
+            </div>
+            <div className="grid grid-cols-2 gap-5">
+              <Field label="Qty" error={err.qty} hint="1 lot = 65"><input className="inp" type="number" min={1} value={t.qty} onChange={(e) => setT({ ...t, qty: e.target.value })} aria-invalid={!!err.qty} /></Field>
+              <Field label="Limit price" error={err.limit} hint={`LTP ${num(px(t.sym))}`}><input className="inp" type="number" step="0.05" disabled={t.type === "MARKET"} value={t.limit} onChange={(e) => setT({ ...t, limit: e.target.value })} aria-invalid={!!err.limit} /></Field>
+            </div>
+            <button className={cx("btn w-full !py-3.5", t.side === "BUY" ? "btn-solid" : "btn-danger")}>{t.side} {t.sym} →</button>
+          </form>
+        </Panel>
       </div>
 
-      {/* Grid splits */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Main interactive trading deck (2 columns) */}
-        <div className="lg:col-span-2 space-y-6">
-          
-          {/* Virtual Chart screen placeholder */}
-          <div className="card p-6 rounded-lg h-[340px] flex flex-col justify-between relative overflow-hidden">
-            <div className="flex justify-between items-center z-10">
-              <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-widest">Replay Stream Index</span>
-              <span className="text-xs font-mono text-[#10b981] font-bold">Nifty 50: {lastTickPrice.toLocaleString()}</span>
-            </div>
-            
-            {/* Visual simulation elements */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
-              <div className="w-[80%] h-[60%] border-b border-l border-white/30 flex items-end">
-                <div className="w-full flex items-end justify-around h-full px-4">
-                  {[40, 60, 45, 70, 50, 80, 65, 85, 75, 90].map((h, i) => (
-                    <div key={i} className="w-6 bg-[#7c3aed]/40 rounded-t" style={{ height: `${h}%` }} />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="text-center z-10">
-              <p className="text-xs text-[#64748b] font-mono uppercase tracking-widest">TradingView Chart Feed Mock</p>
-              <p className="text-[10px] text-[#64748b] mt-1">Replay matches historical candles data correctly at {speed}x speed.</p>
-            </div>
-
-            <div className="flex justify-between items-center text-xs font-mono text-[#64748b] border-t border-white/30 pt-3 z-10">
-              <span>09:15:00</span>
-              <span>10:30:00</span>
-              <span>12:00:00</span>
-              <span>13:30:00</span>
-              <span>15:30:00</span>
-            </div>
-          </div>
-
-          {/* Ledger - Trade Book & Positions */}
-          <div className="card p-6 rounded-lg space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e] flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#7c3aed]" /> Active Replay Positions
-              </h2>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#94a3b8] font-mono uppercase">Floating PnL</span>
-                <span className={`text-sm font-bold font-mono ${floatingPnL >= 0 ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-                  {floatingPnL >= 0 ? '+' : ''}₹{floatingPnL.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            {/* Positions Table */}
-            {positions.length === 0 ? (
-              <div className="py-6 text-center text-[#64748b] text-xs font-mono uppercase">
-                No active positions. Place order to enter market.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-white/30 text-[10px] text-[#64748b] uppercase tracking-wider font-bold">
-                      <th className="pb-3">Symbol</th>
-                      <th className="pb-3">Action</th>
-                      <th className="pb-3 text-right">Qty</th>
-                      <th className="pb-3 text-right">Avg Entry</th>
-                      <th className="pb-3 text-right">Last Price</th>
-                      <th className="pb-3 text-right">Unrealized PnL</th>
-                      <th className="pb-3 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-900/60 font-semibold text-gray-300">
-                    {positions.map(pos => {
-                      const isLong = pos.action === 'BUY';
-                      return (
-                        <tr key={pos.id} className="hover:/20">
-                          <td className="py-3 text-[#1a1a2e] font-bold">{pos.symbol}</td>
-                          <td className="py-3">
-                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                              isLong ? 'bg-[#10b981]/10 text-[#10b981]' : 'bg-[#ef4444]/10 text-[#ef4444]'
-                            }`}>
-                              {isLong ? 'LONG' : 'SHORT'}
-                            </span>
-                          </td>
-                          <td className="py-3 text-right font-mono">{pos.qty}</td>
-                          <td className="py-3 text-right font-mono">₹{pos.entryPrice}</td>
-                          <td className="py-3 text-right font-mono">₹{pos.currentPrice}</td>
-                          <td className={`py-3 text-right font-mono ${pos.pnl >= 0 ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-                            {pos.pnl >= 0 ? '+' : ''}₹{pos.pnl}
-                          </td>
-                          <td className="py-3 text-center">
-                            <button
-                              onClick={() => handleClosePosition(pos.id)}
-                              className="px-2.5 py-1 rounded bg-[#ef4444]/10 hover:bg-[#ef4444]/20 text-[#ef4444] text-[10px] font-bold uppercase transition-all"
-                            >
-                              Exit Position
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Order Book Log */}
-          <div className="card p-6 rounded-lg">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e] mb-4">
-              Replay Transaction Audit Book
-            </h2>
-            <div className="overflow-x-auto max-h-48 overflow-y-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/30 text-[10px] text-[#64748b] uppercase tracking-wider font-bold">
-                    <th className="pb-3">Time</th>
-                    <th className="pb-3">Order ID</th>
-                    <th className="pb-3">Symbol</th>
-                    <th className="pb-3">Action</th>
-                    <th className="pb-3">Type</th>
-                    <th className="pb-3 text-right">Price</th>
-                    <th className="pb-3 text-right">Qty</th>
-                    <th className="pb-3 text-center">Status</th>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel title="Active positions" idx="C" flush>
+          <Table>
+            <thead><tr><th>Symbol</th><th className="r">Qty</th><th className="r">Avg</th><th className="r">LTP</th><th className="r">PnL</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.sym}>
+                  <td>{r.sym}</td><td className={cx("r", r.qty > 0 ? "text-gain" : "text-loss")}>{r.qty}</td><td className="r">{num(r.avg)}</td><td className="r">{num(r.ltp)}</td>
+                  <td className={cx("r", tone(r.pnl))}>{inr(r.pnl, { sign: true, d: 2 })}</td>
+                  <td className="r"><button className="btn btn-sm" onClick={() => place(r.sym, r.qty > 0 ? "SELL" : "BUY", Math.abs(r.qty), "MARKET", undefined, "CLOSE")}>Close</button></td>
+                </tr>
+              ))}
+              {!rows.length && <tr><td colSpan={6} className="text-faint">No open positions.</td></tr>}
+            </tbody>
+          </Table>
+        </Panel>
+        <Panel title="Order history" idx="D" flush>
+          <div className="max-h-[300px] overflow-y-auto">
+            <Table>
+              <thead><tr><th>#</th><th>Time</th><th>Symbol</th><th>Side</th><th>Type</th><th className="r">Qty</th><th className="r">Fill</th><th>Status</th></tr></thead>
+              <tbody>
+                {book.orders.map((o) => (
+                  <tr key={o.id}>
+                    <td className="text-faint">{o.id}</td><td className="text-mute">{istTime(o.t)}</td><td>{o.sym}</td><td className={o.side === "BUY" ? "text-gain" : "text-loss"}>{o.side}</td>
+                    <td className="text-mute">{o.tag ?? o.type}{o.limit ? ` @ ${o.limit}` : ""}</td><td className="r">{o.qty}</td><td className="r">{o.fill ? num(o.fill) : "—"}</td>
+                    <td>
+                      {o.status === "PENDING" ? (
+                        <span className="flex items-center gap-2"><Chip tone="warn">PENDING</Chip><button className="lbl hover:text-loss" onClick={() => setBook((b) => ({ ...b, orders: b.orders.map((x) => (x.id === o.id ? { ...x, status: "CANCELLED" } : x)) }))}>cancel</button></span>
+                      ) : <Chip tone={o.status === "FILLED" ? "gain" : undefined}>{o.status}</Chip>}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-900/60 font-mono text-[#94a3b8]">
-                  {orders.map(o => (
-                    <tr key={o.id} className="hover:/10">
-                      <td className="py-2.5">{o.time}</td>
-                      <td className="py-2.5 text-[#64748b]">{o.id}</td>
-                      <td className="py-2.5 text-[#1a1a2e] font-semibold font-sans">{o.symbol}</td>
-                      <td className="py-2.5">
-                        <span className={o.action === 'BUY' ? 'text-[#10b981]' : 'text-[#ef4444]'}>
-                          {o.action}
-                        </span>
-                      </td>
-                      <td className="py-2.5">{o.type}</td>
-                      <td className="py-2.5 text-right">₹{o.price}</td>
-                      <td className="py-2.5 text-right">{o.qty}</td>
-                      <td className="py-2.5 text-center">
-                        <span className="text-[10px] font-bold text-[#10b981] uppercase">
-                          {o.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+                {!book.orders.length && <tr><td colSpan={8} className="text-faint">No orders yet.</td></tr>}
+              </tbody>
+            </Table>
           </div>
-
-        </div>
-
-        {/* Right Col: Order Panel */}
-        <div className="space-y-6">
-          
-          {/* Order placement panel */}
-          <div className="card p-6 rounded-lg space-y-6">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e]">
-              Instant Order Entry
-            </h2>
-
-            <form onSubmit={handlePlaceOrder} className="space-y-4">
-              {/* Symbol selector */}
-              <div>
-                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-2">
-                  Ticker Symbol
-                </label>
-                <input
-                  type="text"
-                  required
-                  className="w-full input-field p-3 rounded-xl text-xs font-mono"
-                  value={symbol}
-                  onChange={(e) => setSymbol(e.target.value)}
-                />
-              </div>
-
-              {/* Action tabs BUY/SELL */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAction('BUY')}
-                  className={`py-2 rounded-xl text-xs font-bold uppercase transition-all ${
-                    action === 'BUY' 
-                      ? 'bg-[#10b981] text-[#1a1a2e] shadow-[0_0_12px_rgba(0,255,102,0.3)]' 
-                      : ' text-[#94a3b8]'
-                  }`}
-                >
-                  Buy / CE
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAction('SELL')}
-                  className={`py-2 rounded-xl text-xs font-bold uppercase transition-all ${
-                    action === 'SELL' 
-                      ? 'bg-[#ef4444] text-[#1a1a2e] shadow-[0_0_12px_rgba(255,51,51,0.3)]' 
-                      : ' text-[#94a3b8]'
-                  }`}
-                >
-                  Sell / PE
-                </button>
-              </div>
-
-              {/* Type MARKET/LIMIT */}
-              <div>
-                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-2">
-                  Order Type
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['MARKET', 'LIMIT'] as const).map(t => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setOrderType(t)}
-                      className={`py-2 rounded-xl text-xs font-semibold uppercase transition-all ${
-                        orderType === t 
-                          ? 'bg-[#7c3aed] text-[#1a1a2e] border border-[#22d3ee]/20 ' 
-                          : ' text-[#94a3b8]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Quantity and Prices */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-2">
-                    Quantity
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    className="w-full input-field p-3 rounded-xl text-xs font-mono"
-                    value={qty}
-                    onChange={(e) => setQty(parseInt(e.target.value) || 0)}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-2">
-                    Limit Price
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    disabled={orderType === 'MARKET'}
-                    className="w-full input-field p-3 rounded-xl text-xs font-mono disabled:opacity-40"
-                    value={limitPrice}
-                    onChange={(e) => setLimitPrice(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {/* Status information */}
-              <div className="/60 border border-white/30 p-3.5 rounded-xl space-y-2 text-[10px] font-mono text-[#94a3b8]">
-                <div className="flex justify-between">
-                  <span>Ticker Last Traded</span>
-                  <span className="text-[#1a1a2e]">₹{lastTickPrice.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Required Margin</span>
-                  <span className="text-[#7c3aed] font-bold">₹{(qty * (orderType === 'MARKET' ? lastTickPrice : parseFloat(limitPrice)) * 0.05).toFixed(2)}</span>
-                </div>
-              </div>
-
-              {/* Action Button */}
-              <button
-                type="submit"
-                className={`w-full py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all text-[#1a1a2e] flex items-center justify-center gap-2 ${
-                  action === 'BUY' 
-                    ? 'bg-[#10b981] hover:bg-[#10b981]/90 hover:shadow-[0_0_15px_rgba(0,255,102,0.4)]' 
-                    : 'bg-[#ef4444] hover:bg-[#ef4444]/90 hover:shadow-[0_0_15px_rgba(255,51,51,0.4)]'
-                }`}
-              >
-                Place Simulated {action} Order
-              </button>
-            </form>
-          </div>
-
-          {/* Replay state metrics card */}
-          <div className="card p-6 rounded-lg space-y-4">
-            <h3 className="text-xs font-bold text-[#94a3b8] uppercase tracking-widest flex items-center gap-2">
-              <CircleDollarSign className="w-4 h-4 text-[#7c3aed]" /> Replay Account Balances
-            </h3>
-            <div className="space-y-3 font-mono text-xs">
-              <div className="flex justify-between border-b border-white/30 pb-2">
-                <span className="text-[#64748b]">Virtual Opening Bal.</span>
-                <span className="text-[#1a1a2e] font-bold">₹{capital.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between border-b border-white/30 pb-2">
-                <span className="text-[#64748b]">Available Margins</span>
-                <span className="text-[#1a1a2e] font-bold">₹{(capital * 0.9421).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="flex justify-between border-b border-white/30 pb-2">
-                <span className="text-[#64748b]">Utilized Margins</span>
-                <span className="text-[#1a1a2e] font-bold">₹{(capital * 0.0579).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
+        </Panel>
       </div>
-    </div>
+      <div className="mt-4"><Notice tone="warn">Every fill here is a paper simulation against a synthetic replay. Nothing is routed to a broker.</Notice></div>
+    </>
   );
 }

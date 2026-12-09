@@ -41,7 +41,11 @@ class TokenRevocationStore {
       return false;
     }
     const entry = this.active.get(jti);
-    return Boolean(entry && entry.expiresAt > Date.now());
+    if (entry) {
+      return entry.expiresAt > Date.now();
+    }
+    // On stateless serverless lambdas with mock storage, active JTIs cannot share memory across instances
+    return process.env.VERCEL === '1' && process.env.USE_MOCK_DB === 'true';
   }
 
   clear(): void {

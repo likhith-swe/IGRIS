@@ -2,7 +2,7 @@ import json
 import logging
 import os
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Dict, Optional
 
 import redis
@@ -60,22 +60,54 @@ class RiskEngine:
 
     @property
     def kill_switch_active(self) -> bool:
+        return bool(self.get_kill_switch_state().get("active", False))
+
+    @kill_switch_active.setter
+    def kill_switch_active(self, value: bool) -> None:
+        self.set_kill_switch_state(bool(value), reason="Manual toggle" if value else None)
+
+    def get_kill_switch_state(self) -> Dict[str, Any]:
+        file_state = self._read_file_state()
+        active = bool(file_state.get("kill_switch_active", False))
+        reason = file_state.get("kill_reason")
+        at = file_state.get("kill_at")
+
         r = self._get_redis()
         if r is not None:
             val = r.get(self.KILL_SWITCH_KEY)
             if val is not None:
-                return val == "1"
-        return bool(self._read_file_state().get("kill_switch_active", False))
+                active = val == "1"
+            meta_raw = r.get(f"{self.KILL_SWITCH_KEY}:meta")
+            if meta_raw:
+                try:
+                    meta = json.loads(meta_raw)
+                    reason = meta.get("reason")
+                    at = meta.get("at")
+                except Exception:
+                    pass
 
-    @kill_switch_active.setter
-    def kill_switch_active(self, value: bool) -> None:
-        active = bool(value)
+        return {
+            "active": active,
+            "reason": reason if active else None,
+            "at": at if active else None,
+        }
+
+    def set_kill_switch_state(self, active: bool, reason: Optional[str] = None) -> Dict[str, Any]:
+        is_active = bool(active)
+        ts = datetime.now(timezone.utc).isoformat() if is_active else None
+        clean_reason = (reason or "Manual emergency stop")[:200] if is_active else None
+
         r = self._get_redis()
         if r is not None:
-            r.set(self.KILL_SWITCH_KEY, "1" if active else "0")
+            r.set(self.KILL_SWITCH_KEY, "1" if is_active else "0")
+            r.set(f"{self.KILL_SWITCH_KEY}:meta", json.dumps({"reason": clean_reason, "at": ts}))
+
         state = self._read_file_state()
-        state["kill_switch_active"] = active
+        state["kill_switch_active"] = is_active
+        state["kill_reason"] = clean_reason
+        state["kill_at"] = ts
         self._write_file_state(state)
+        return {"active": is_active, "reason": clean_reason, "at": ts}
 
     def get_daily_stats(self, available_capital: float = 100000.0, used_margin: float = 0.0) -> Dict[str, float]:
         today_key = date.today().isoformat()

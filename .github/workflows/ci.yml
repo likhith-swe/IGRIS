@@ -85,6 +85,7 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       JWT_SECRET: ci-test-jwt-secret-key-minimum-32-characters
       ENCRYPTION_KEY: ci-test-encryption-key-32-chars-ok
+      ALLOWED_ORIGINS: http://localhost:3000
       EXECUTION_MODE: PAPER
       ENABLE_PLUGIN_INSTALL: 'false'
     steps:
@@ -93,7 +94,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
           cache: 'pip'
           cache-dependency-path: engine/requirements.txt
 

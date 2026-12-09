@@ -1,39 +1,27 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource/instrument-serif";
+import "@fontsource/instrument-serif/400-italic.css";
 import "./globals.css";
+import { AuthProvider } from "@/components/auth";
 
 export const metadata: Metadata = {
-  title: "IGRIS - Quantitative Trading Platform",
-  description: "Institutional-grade strategy builder, historical backtesting, paper trading, and live execution terminal.",
-  icons: {
-    icon: "/icon.png",
-    apple: "/apple-touch-icon.png",
-  },
-  manifest: "/manifest.json",
+  title: "IGRIS — quant research workspace",
+  description: "Algorithmic trading research, deterministic backtesting, paper simulation and analytics for Indian index options.",
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  viewportFit: "cover",
-  themeColor: "#7c3aed",
-};
+const themeScript = `try{var t=localStorage.getItem('igris-theme');if(t==='light')document.documentElement.dataset.theme='light'}catch(e){}`;
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="icon" href="/icon.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="antialiased bg-background text-foreground" suppressHydrationWarning>
-        {children}
+      <body>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

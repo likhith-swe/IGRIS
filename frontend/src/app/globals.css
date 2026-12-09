@@ -1,261 +1,307 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-/* ═══════════════════════════════════════════════
-   IGRIS — Ultra-High Contrast & Mobile Sizing Engine
-   +50% Mobile Typography Boost & Fluid Scaling
-   ═══════════════════════════════════════════════ */
-
+/* ───────────── IGRIS design tokens ─────────────
+   Ink-on-obsidian by default, bone-paper in light. One accent (ember).
+   No gradients, no shadows, hairlines only. */
 :root {
-  --bg-primary: #f0f2f5;
-  --bg-mesh-1: #e0e7ff;
-  --bg-mesh-2: #dbeafe;
-  --bg-mesh-3: #ede9fe;
-  --glass-bg: rgba(255, 255, 255, 0.85);
-  --glass-border: rgba(255, 255, 255, 0.8);
-  --glass-blur: 20px;
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
-  --text-primary: #090d16;
-  --text-secondary: #1e293b;
-  --text-muted: #334155;
-  --accent: #7c3aed;
-  --accent-light: #a78bfa;
-  --profit: #059669;
-  --loss: #dc2626;
-  --data: #0284c7;
-  --radius: 20px;
+  --bg: #0a0a09;
+  --panel: #0f0f0d;
+  --raise: #171714;
+  --line: #22211c;
+  --line2: #34332b;
+  --ink: #ece9e1;
+  --mute: #8d8a80;
+  --faint: #5a5850;
+  --ember: #ff5a1f;
+  --on-ember: #0a0a09;
+  --gain: #46d39a;
+  --loss: #ff5c72;
+  --warn: #f2b84b;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #ebe8e0;
+  --panel: #f3f1ea;
+  --raise: #fbfaf6;
+  --line: #d6d2c6;
+  --line2: #b9b5a8;
+  --ink: #12120f;
+  --mute: #66625a;
+  --faint: #9a968a;
+  --ember: #e5440b;
+  --on-ember: #fbfaf6;
+  --gain: #0b8a58;
+  --loss: #cf2442;
+  --warn: #b57a06;
+  color-scheme: light;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-raise: var(--raise);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-faint: var(--faint);
+  --color-ember: var(--ember);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --color-warn: var(--warn);
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Instrument Serif", Georgia, serif;
 }
 
-html {
-  scroll-behavior: smooth;
-  -webkit-text-size-adjust: 100%;
-  font-size: 16px;
-}
-
+@layer base {
+html,
 body {
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: 'DM Sans', 'Inter', system-ui, -apple-system, sans-serif;
-  font-size: 16px;
-  line-height: 1.6;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  min-height: 100vh;
+  text-rendering: optimizeLegibility;
+}
+::selection {
+  background: var(--ember);
+  color: var(--on-ember);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
 }
 
-/* 📱 +50% MOBILE ENLARGEMENT & FLUID FIT OVERRIDES (< 768px) */
-@media (max-width: 768px) {
-  html {
-    font-size: 18px !important; /* Base scaling boost */
-  }
-  
-  body {
-    font-size: 17px !important;
-  }
-  
-  /* Headings Boost (+50% Larger) */
-  h1 {
-    font-size: 1.75rem !important;
-    font-weight: 900 !important;
-    line-height: 1.25 !important;
-    color: #090d16 !important;
-    letter-spacing: -0.02em !important;
-  }
-  
-  h2 {
-    font-size: 1.45rem !important;
-    font-weight: 900 !important;
-    line-height: 1.3 !important;
-    color: #090d16 !important;
-  }
-  
-  h3 {
-    font-size: 1.25rem !important;
-    font-weight: 900 !important;
-    color: #090d16 !important;
-  }
-
-  /* Force all small micro-labels to 15px-16px Bold */
-  .text-\[9px\], .text-\[10px\], .text-\[11px\], .text-xs {
-    font-size: 14px !important;
-    line-height: 1.4 !important;
-    font-weight: 700 !important;
-    color: #1e293b !important;
-  }
-  
-  .text-sm {
-    font-size: 16px !important;
-    font-weight: 700 !important;
-  }
-  
-  .text-base {
-    font-size: 18px !important;
-    font-weight: 800 !important;
-  }
-  
-  .text-lg {
-    font-size: 21px !important;
-    font-weight: 900 !important;
-  }
-  
-  .text-xl {
-    font-size: 24px !important;
-    font-weight: 900 !important;
-  }
-
-  .text-2xl {
-    font-size: 28px !important;
-    font-weight: 900 !important;
-  }
-
-  /* Card padding and solid background on phone screens */
-  .card {
-    border-radius: 20px !important;
-    padding: 1.35rem !important;
-    background: rgba(255, 255, 255, 0.95) !important;
-    border: 1px solid rgba(203, 213, 225, 0.9) !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08) !important;
-  }
-  
-  .card span {
-    font-size: 14px !important;
-    font-weight: 800 !important;
-    color: #334155 !important;
-  }
-
-  .card .font-mono {
-    font-size: 20px !important;
-    font-weight: 800 !important;
-  }
-  
-  /* Tables Sizing on Phone Screens */
-  table th {
-    font-size: 13px !important;
-    font-weight: 900 !important;
-    color: #090d16 !important;
-    padding: 14px 12px !important;
-  }
-
-  table td {
-    font-size: 14px !important;
-    font-weight: 700 !important;
-    color: #090d16 !important;
-    padding: 14px 12px !important;
-  }
-
-  /* Mobile Drawer Links Boost (+50% Larger) */
-  aside {
-    width: 90vw !important;
-    max-width: 360px !important;
-  }
-
-  aside nav a {
-    font-size: 16px !important;
-    font-weight: 800 !important;
-    color: #090d16 !important;
-    padding-top: 15px !important;
-    padding-bottom: 15px !important;
-    padding-left: 16px !important;
-    padding-right: 16px !important;
-  }
-  
-  aside nav a span {
-    font-size: 16px !important;
-    font-weight: 800 !important;
-    color: #090d16 !important;
-  }
-
-  aside nav div span {
-    font-size: 12px !important;
-    color: #334155 !important;
-    font-weight: 900 !important;
-  }
-
-  /* Form inputs & buttons sizing */
-  .input-field, select, button {
-    font-size: 16px !important;
-    padding-top: 12px !important;
-    padding-bottom: 12px !important;
-  }
+@layer components {
+/* type */
+.lbl {
+  font: 500 10px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.disp {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
 }
 
-/* Mesh gradient background */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background:
-    radial-gradient(ellipse 80% 50% at 20% 40%, var(--bg-mesh-1) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 40% at 80% 20%, var(--bg-mesh-2) 0%, transparent 50%),
-    radial-gradient(ellipse 50% 60% at 50% 80%, var(--bg-mesh-3) 0%, transparent 50%),
-    var(--bg-primary);
-  z-index: -1;
-  pointer-events: none;
+/* surfaces */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.rule {
+  border-color: var(--line);
 }
 
-/* ═══════════════════════════════════════════════
-   Glass Card Component
-   ═══════════════════════════════════════════════ */
-.card {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  box-shadow: var(--glass-shadow);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.card:hover {
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
-  transform: translateY(-1px);
-}
-
-.input-field {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(203, 213, 225, 0.9);
-  border-radius: 14px;
-  color: var(--text-primary);
-  padding: 12px 16px;
-  font-family: 'DM Sans', 'Inter', sans-serif;
-  font-size: 15px;
+/* inputs — underline only */
+.inp {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  border-radius: 0;
+  padding: 8px 0;
+  color: var(--ink);
+  font: 13px var(--font-mono);
   outline: none;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 0.2s;
 }
-.input-field::placeholder {
-  color: var(--text-muted);
+.inp::placeholder {
+  color: var(--faint);
 }
-.input-field:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.2);
-  background: #ffffff;
+.inp:focus {
+  border-color: var(--ember);
+}
+.inp[aria-invalid="true"] {
+  border-color: var(--loss);
+}
+select.inp {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mute) 50%),
+    linear-gradient(135deg, var(--mute) 50%, transparent 50%);
+  background-position: calc(100% - 10px) 55%, calc(100% - 5px) 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 22px;
+}
+select.inp option {
+  background: var(--panel);
+  color: var(--ink);
+}
+textarea.inp {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}
+input[type="range"] {
+  accent-color: var(--ember);
+  width: 100%;
+}
+input[type="checkbox"] {
+  accent-color: var(--ember);
 }
 
-.animate-fade-in {
-  animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+/* buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--ink);
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.btn-solid {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.btn-solid:hover:not(:disabled) {
+  background: var(--ember);
+  border-color: var(--ember);
+  color: var(--on-ember);
+}
+.btn-ember {
+  background: var(--ember);
+  color: var(--on-ember);
+  border-color: var(--ember);
+}
+.btn-ember:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.btn-danger {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--loss);
+  border-color: var(--loss);
+  color: var(--bg);
+}
+.btn-sm {
+  padding: 6px 10px;
+  font-size: 10px;
 }
 
-@keyframes fadeInUp {
+/* tables */
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.tbl th {
+  text-align: left;
+  font: 500 10px/1.2 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mute);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line2);
+  white-space: nowrap;
+}
+.tbl td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.tbl tbody tr {
+  transition: background 0.15s;
+}
+.tbl tbody tr:hover td {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.tbl .r {
+  text-align: right;
+}
+.tbl .c {
+  text-align: center;
+}
+
+}
+
+/* misc motion */
+@keyframes blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+.blink {
+  animation: blink 1.4s steps(2, jump-none) infinite;
+}
+@keyframes sweep {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    transform: translateX(-100%);
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateX(100%);
+  }
+}
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blink {
+    animation: none;
+  }
+}
+.hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--line) 0 1px,
+    transparent 1px 7px
+  );
+}
+.grid-bg {
+  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes growx {
+  from {
+    transform: scaleX(0);
   }
 }

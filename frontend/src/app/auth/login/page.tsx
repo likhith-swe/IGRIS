@@ -1,121 +1,75 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { useAuthStore, hydrateAuth, type AuthUser } from '../../../store/auth';
-import { API_BASE_URL, getErrorMessage } from '../../../lib/api';
+import { animate } from "animejs";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FormEvent, useRef, useState } from "react";
+import { useAuth } from "@/components/auth";
+import { Field } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
+  const { login } = useAuth();
   const router = useRouter();
-  const { setAuth, isAuthenticated } = useAuthStore();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errs, setErrs] = useState<{ email?: string; password?: string; form?: string }>({});
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void hydrateAuth();
-  }, []);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      router.push('/dashboard');
-    }
-  }, [isAuthenticated, router]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) {
-      setError('Please fill in all fields.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = (await res.json()) as { user?: AuthUser; accessToken?: string; error?: string };
-      if (!res.ok || !data.user || !data.accessToken) {
-        throw new Error(data.error || 'Invalid credentials or login failed.');
-      }
-
-      setAuth(data.user, data.accessToken);
-      router.push('/dashboard');
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Unable to reach authentication server.'));
-    } finally {
-      setLoading(false);
-    }
+  const fail = (e: typeof errs) => {
+    setErrs(e);
+    if (form.current) animate(form.current, { translateX: [0, -8, 8, -5, 5, 0], duration: 380, ease: "outQuad" });
   };
 
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center px-4 animate-fade-in relative">
-      <div className="w-full max-w-sm card bg-white/95 border border-white/80 rounded-2xl p-8 shadow-2xl">
-        <div className="mb-6 text-center">
-          <div className="w-10 h-10 rounded-xl bg-[#7c3aed]/10 text-[#7c3aed] font-bold text-xl flex items-center justify-center mx-auto mb-2 font-heading">
-            ⚡
-          </div>
-          <h1 className="text-2xl font-bold text-[#1a1a2e] font-heading">Sign In to IGRIS</h1>
-          <p className="text-xs font-semibold text-slate-500 mt-1">Algorithmic Trading Platform</p>
-        </div>
+  async function submit(ev: FormEvent) {
+    ev.preventDefault();
+    const e: typeof errs = {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.email = "Enter a valid email address.";
+    if (!password) e.password = "Enter your password.";
+    if (e.email || e.password) return fail(e);
+    setErrs({});
+    setBusy(true);
+    try {
+      await login(email.trim(), password);
+      router.replace("/dashboard");
+    } catch (x) {
+      const a = x as ApiError;
+      fail({ ...(a.fields ?? {}), form: a.fields ? undefined : a.message || "Could not sign in." });
+      setBusy(false);
+    }
+  }
 
-        {error && (
-          <div className="mb-6 p-3 rounded-xl bg-[#ef4444]/10 border border-[#ef4444]/20 text-[#ef4444] text-xs font-semibold">
-            {error}
+  return (
+    <div>
+      <div className="lbl mb-4 text-ember">Access</div>
+      <h1 className="disp text-[56px] leading-none">Sign in</h1>
+      <p className="mt-3 text-[13px] text-mute">Resume your research workspace.</p>
+      <form ref={form} onSubmit={submit} noValidate className="mt-10 space-y-7">
+        <Field label="Email" error={errs.email}>
+          <input className="inp" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@desk.in" aria-invalid={!!errs.email} />
+        </Field>
+        <Field label="Password" error={errs.password}>
+          <input className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" aria-invalid={!!errs.password} />
+        </Field>
+        {errs.form && (
+          <div role="alert" className="border-l-2 border-loss bg-raise px-3 py-2.5 text-[12px] text-loss">
+            {errs.form}
           </div>
         )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
-            <input
-              type="email"
-              required
-              className="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-[#1a1a2e] font-medium focus:outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-[#7c3aed]/10 transition-all"
-              placeholder="operator@igrisquant.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={loading}
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-            <input
-              type="password"
-              required
-              className="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-[#1a1a2e] font-medium focus:outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-[#7c3aed]/10 transition-all"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={loading}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 px-4 rounded-xl bg-[#7c3aed] hover:bg-[#6d28d9] text-white font-bold text-sm shadow-md shadow-[#7c3aed]/25 transition-all disabled:opacity-50 mt-2 cursor-pointer"
-          >
-            {loading ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
-        <p className="text-xs font-semibold text-slate-500 mt-8 text-center">
-          Don&apos;t have an account?{' '}
-          <Link href="/auth/register" className="text-[#7c3aed] hover:underline font-bold">
-            Sign up
-          </Link>
-        </p>
-      </div>
+        <button className="btn btn-solid w-full !py-3.5" disabled={busy}>
+          {busy ? "Signing in…" : "Sign in →"}
+        </button>
+      </form>
+      <p className="mt-8 text-[12px] text-mute">
+        New to IGRIS?{" "}
+        <Link href="/auth/register" className="text-ink underline decoration-ember underline-offset-4">
+          Create an account
+        </Link>
+      </p>
+      <p className="mt-10 text-[11px] leading-relaxed text-faint">
+        Sessions use an httpOnly cookie plus a short-lived in-memory token. Nothing is written to localStorage.
+      </p>
     </div>
   );
 }

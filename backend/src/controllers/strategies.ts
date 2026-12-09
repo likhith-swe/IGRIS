@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/auth';
 import prisma from '../config/db';
 
@@ -167,25 +167,72 @@ export const updateStrategy = async (req: AuthenticatedRequest, res: Response) =
   }
 };
 
-export const compareStrategies = async (req: AuthenticatedRequest, res: Response) => {
+export const deleteStrategy = async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user?.id;
-  const { strategyIds } = req.body as { strategyIds?: unknown };
+  const { id } = req.params;
 
   if (!userId) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  if (!Array.isArray(strategyIds) || strategyIds.length === 0 || !strategyIds.every((id) => typeof id === 'string')) {
+  try {
+    const strategy = await prisma.strategy.findFirst({
+      where: { id, userId },
+    });
+
+    if (!strategy) {
+      return res.status(404).json({ error: 'Strategy not found.' });
+    }
+
+    await prisma.strategy.delete({ where: { id } });
+    return res.json({ ok: true });
+  } catch (error: unknown) {
+    console.error('Delete Strategy Error:', error);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+};
+
+const BUILTIN_COMPARE_TEMPLATES: Array<{
+  id: string;
+  name: string;
+  category: string;
+  target: number;
+  stopLoss: number;
+  riskPercent: number;
+  maxTradesPerDay: number;
+}> = [
+  { id: 'tpl-igris-double-candle', name: 'IGRIS Double-Candle', category: 'OPTIONS', target: 30, stopLoss: 15, riskPercent: 1.5, maxTradesPerDay: 1 },
+  { id: 'tpl-momentum-catcher', name: 'Momentum Catcher', category: 'MOMENTUM', target: 60, stopLoss: 30, riskPercent: 1.0, maxTradesPerDay: 2 },
+  { id: 'tpl-vwap-reversion', name: 'VWAP Reversion', category: 'VWAP', target: 80, stopLoss: 45, riskPercent: 0.5, maxTradesPerDay: 4 },
+  { id: 'tpl-orb-15', name: 'Opening Range Breakout 15', category: 'ORB', target: 55, stopLoss: 28, riskPercent: 1.0, maxTradesPerDay: 2 },
+  { id: 'tpl-banknifty-momentum', name: 'BankNifty Momentum', category: 'MOMENTUM', target: 140, stopLoss: 70, riskPercent: 1.0, maxTradesPerDay: 2 },
+  { id: 'tpl-mean-reversion-z', name: 'Z-Score Mean Reversion', category: 'MEAN_REVERSION', target: 120, stopLoss: 80, riskPercent: 1.0, maxTradesPerDay: 2 },
+  { id: 'tpl-midcap-directional', name: 'Midcap Directional', category: 'MOMENTUM', target: 220, stopLoss: 110, riskPercent: 1.5, maxTradesPerDay: 2 },
+];
+
+export const compareStrategies = async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user?.id;
+  const body = req.body as { strategyIds?: unknown; ids?: unknown };
+  const rawIds = body.strategyIds ?? body.ids;
+
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  if (!Array.isArray(rawIds) || rawIds.length === 0 || !rawIds.every((id) => typeof id === 'string')) {
     return res.status(400).json({ error: 'Please provide an array of strategy IDs to compare.' });
   }
 
   try {
-    const strategies = await prisma.strategy.findMany({
+    const dbStrategies = await prisma.strategy.findMany({
       where: {
-        id: { in: strategyIds },
+        id: { in: rawIds },
         userId,
       },
     });
+
+    const templateMatches = BUILTIN_COMPARE_TEMPLATES.filter((t) => rawIds.includes(t.id));
+    const strategies = [...dbStrategies, ...templateMatches];
 
     // Deterministic parameter-derived scoring (zero Math.random)
     const comparisons = strategies.map((s) => {

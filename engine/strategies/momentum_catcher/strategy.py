@@ -21,30 +21,42 @@ class MomentumCatcherStrategy(BaseStrategy):
             default_params.update(params)
         super().__init__(name, default_params)
         
+        self._current_day = None
         self.opening_high = None
         self.opening_low = None
         self.trade_taken = False
 
     def on_candle(self, df: pd.DataFrame) -> Tuple[Optional[str], str]:
-        if len(df) < 1 or self.trade_taken:
+        if df.empty:
+            return None, "No candle data."
+
+        latest = df.iloc[-1]
+        ts = latest.get("time")
+        day_key = ts.date() if hasattr(ts, "date") else None
+        if day_key is not None and day_key != self._current_day:
+            self._current_day = day_key
+            self.opening_high = None
+            self.opening_low = None
+            self.trade_taken = False
+
+        day_df = df[df["time"].dt.date == day_key] if (day_key is not None and "time" in df.columns) else df
+        if len(day_df) < 1 or self.trade_taken:
             return None, "Awaiting opening range or trade completed."
 
-        # Establish opening high/low from the first candle
+        # Establish opening high/low from the first candle of the day
         if self.opening_high is None:
-            first_candle = df.iloc[0]
+            first_candle = day_df.iloc[0]
             self.opening_high = first_candle["high"]
             self.opening_low = first_candle["low"]
             return None, f"Opening range established. High: {self.opening_high}, Low: {self.opening_low}"
-
-        latest = df.iloc[-1]
         
         # Check breakout of opening high (Buy CE)
-        if latest["close"] > self.opening_high:
+        if latest["close"] > self.opening_high and self.direction in ("BOTH", "LONG"):
             self.trade_taken = True
             return "BUY", f"Bullish breakout of opening high ({self.opening_high}). Buying ATM Call."
             
         # Check breakout of opening low (Buy PE)
-        if latest["close"] < self.opening_low:
+        if latest["close"] < self.opening_low and self.direction in ("BOTH", "SHORT"):
             self.trade_taken = True
             return "SELL", f"Bearish breakout of opening low ({self.opening_low}). Buying ATM Put."
 

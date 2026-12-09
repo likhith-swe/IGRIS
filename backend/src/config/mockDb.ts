@@ -42,6 +42,18 @@ export interface MockUser {
   updatedAt: Date;
 }
 
+export interface MockJournalEntry {
+  id: string;
+  userId: string;
+  tradeId: string | null;
+  date: Date;
+  notes: string | null;
+  emotion: string | null;
+  confidence: string | null;
+  screenshot: string | null;
+  tags: Array<{ id: string; name: string }>;
+}
+
 class MockDbStore {
   users: MockUser[] = [
     {
@@ -141,6 +153,8 @@ class MockDbStore {
     { id: '3', status: 'OPEN' },
     { id: '4', status: 'OPEN' }
   ];
+
+  journalEntries: MockJournalEntry[] = [];
 }
 
 const store = new MockDbStore();
@@ -177,11 +191,12 @@ export const mockPrisma = {
   
   strategy: {
     count: async () => store.strategies.length,
-    findMany: async (args?: { where?: { userId?: string } }) => {
-      if (args?.where?.userId) {
-        return store.strategies.filter((s) => s.userId === args.where!.userId);
-      }
-      return store.strategies;
+    findMany: async (args?: { where?: { userId?: string; id?: { in?: string[] } } }) => {
+      return store.strategies.filter((s) => {
+        if (args?.where?.userId && s.userId !== args.where.userId) return false;
+        if (args?.where?.id?.in && !args.where.id.in.includes(s.id)) return false;
+        return true;
+      });
     },
     findFirst: async (args: { where: { id?: string; name?: string; userId?: string } }) => {
       return (
@@ -234,6 +249,14 @@ export const mockPrisma = {
         return store.strategies[idx];
       }
       throw new Error(`Strategy with id ${args.where.id} not found.`);
+    },
+    delete: async (args: { where: { id: string } }) => {
+      const idx = store.strategies.findIndex(s => s.id === args.where.id);
+      if (idx === -1) {
+        throw new Error(`Strategy with id ${args.where.id} not found.`);
+      }
+      const [removed] = store.strategies.splice(idx, 1);
+      return removed;
     }
   },
   
@@ -244,5 +267,59 @@ export const mockPrisma = {
       }
       return store.liveTrades.length;
     }
+  },
+
+  journalEntry: {
+    findMany: async (args?: { where?: { userId?: string }; take?: number }) => {
+      const rows = store.journalEntries
+        .filter((e) => !args?.where?.userId || e.userId === args.where.userId)
+        .slice()
+        .sort((a, b) => b.date.getTime() - a.date.getTime());
+      return typeof args?.take === 'number' ? rows.slice(0, args.take) : rows;
+    },
+    findFirst: async (args: { where: { id?: string; userId?: string } }) => {
+      return (
+        store.journalEntries.find((e) => {
+          if (args.where.id && e.id !== args.where.id) return false;
+          if (args.where.userId && e.userId !== args.where.userId) return false;
+          return true;
+        }) || null
+      );
+    },
+    create: async (args: {
+      data: {
+        userId: string;
+        emotion?: string | null;
+        confidence?: string | null;
+        notes?: string | null;
+        tags?: { connectOrCreate?: Array<{ where: { name: string }; create: { name: string } }> };
+      };
+    }) => {
+      const tagList = (args.data.tags?.connectOrCreate ?? []).map((t) => ({
+        id: uuidv4(),
+        name: t.create.name,
+      }));
+      const entry: MockJournalEntry = {
+        id: uuidv4(),
+        userId: args.data.userId,
+        tradeId: null,
+        date: new Date(),
+        notes: args.data.notes ?? null,
+        emotion: args.data.emotion ?? null,
+        confidence: args.data.confidence ?? null,
+        screenshot: null,
+        tags: tagList,
+      };
+      store.journalEntries.push(entry);
+      return entry;
+    },
+    delete: async (args: { where: { id: string } }) => {
+      const idx = store.journalEntries.findIndex((e) => e.id === args.where.id);
+      if (idx === -1) {
+        throw new Error(`JournalEntry with id ${args.where.id} not found.`);
+      }
+      const [removed] = store.journalEntries.splice(idx, 1);
+      return removed;
+    },
   }
 };

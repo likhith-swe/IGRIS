@@ -10,7 +10,7 @@
     "test": "node --test dist/tests/*.test.js",
     "prisma:generate": "prisma generate --schema=../database/prisma/schema.prisma",
     "prisma:migrate": "prisma migrate dev --schema=../database/prisma/schema.prisma",
-    "postinstall": "prisma generate --schema=../database/prisma/schema.prisma"
+    "postinstall": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('../database/prisma/schema.prisma'))cp.execSync('npx prisma generate --schema=../database/prisma/schema.prisma',{stdio:'inherit'})\""
   },
   "dependencies": {
     "@prisma/client": "^5.12.0",

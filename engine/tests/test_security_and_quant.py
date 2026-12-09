@@ -179,6 +179,43 @@ class TestSecurityAndQuantFixes(unittest.TestCase):
         self.assertEqual(r1["seed"], r2["seed"])
         self.assertEqual(r1["metrics"], r2["metrics"])
         self.assertEqual(r1["trades"], r2["trades"])
+        self.assertGreater(r1["bars"], 0)
+
+    def test_kill_switch_get_post_and_walk_forward_endpoint(self):
+        headers = self._auth_header()
+        code, ks_off = _call(
+            "POST",
+            "/engine/risk/kill-switch",
+            headers=headers,
+            body={"active": False, "reason": "reset"},
+        )
+        self.assertEqual(code, 200)
+        self.assertFalse(ks_off["active"])
+
+        code_on, ks_on = _call(
+            "POST",
+            "/engine/risk/kill-switch",
+            headers=headers,
+            body={"active": True, "reason": "Manual test"},
+        )
+        self.assertEqual(code_on, 200)
+        self.assertTrue(ks_on["active"])
+
+        code_get, ks_state = _call("GET", "/engine/risk/kill-switch", headers=headers)
+        self.assertEqual(code_get, 200)
+        self.assertTrue(ks_state["active"])
+
+        # Release before other tests
+        _call("POST", "/engine/risk/kill-switch", headers=headers, body={"active": False})
+
+        wf_code, wf_res = _call(
+            "POST",
+            "/engine/analytics/walk-forward",
+            headers=headers,
+            body={"strategy_name": "Momentum Catcher", "start_date": "2025-01-01", "end_date": "2025-06-30", "symbol": "NIFTY", "timeframe": "15m", "folds": 3},
+        )
+        self.assertEqual(wf_code, 200)
+        self.assertEqual(len(wf_res["folds"]), 3)
 
 
 if __name__ == "__main__":

@@ -1,562 +1,278 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { useCapitalStore } from '../../../../store/capital';
-import { 
-  TrendingUp, TrendingDown, ShieldAlert, Zap, Activity, CheckCircle2, 
-  RefreshCw, Layers, Sliders, Calendar, ArrowUpRight, ArrowDownRight, Bot,
-  Info, Award, PlayCircle, Lock, RotateCcw, Play, Plus, X, Clock, Check
-} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { HBars, HeatGrid, LineChart } from "@/components/charts";
+import { Chip, Kpi, KpiGrid, Notice, PageHead, Panel, Seg, Table, Toggle } from "@/components/ui";
+import { MONTHS } from "@/lib/demo";
+import { cx, inr, num, pct, tone } from "@/lib/format";
+import { mulberry32 } from "@/lib/rng";
 
-interface IndicatorSignal {
-  id: number;
-  name: string;
-  category: 'TREND' | 'MOMENTUM' | 'VOLATILITY' | 'VOLUME' | 'PATTERN';
-  timeframe: string;
-  value: string;
-  signal: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  weight: number;
-  description: string;
-}
+const QTY = 65;
+const PTS = 20;
+type TRow = { n: number; step: number; lots: number; res: "WIN" | "LOSS" | "STOP-OUT"; pnl: number };
+type View = "live" | "backtest" | "grid" | "matrix" | "dd" | "heat";
 
-interface SimulatedTrade {
-  id: string;
-  time: string;
-  action: 'BUY 24300 CE' | 'BUY 24200 PE';
-  step: number;
-  lots: number;
-  qty: number;
-  entryPrice: number;
-  exitPrice: number;
-  pnl: number;
-  result: 'WIN' | 'LOSS';
-}
-
-const INDICATORS_25: IndicatorSignal[] = [
-  { id: 1, name: 'Supertrend (7, 3)', category: 'TREND', timeframe: '15m', value: '24,180 (Buy)', signal: 'BULLISH', weight: 5, description: 'Price trading above Supertrend line' },
-  { id: 2, name: 'EMA 9 / 21 Crossover', category: 'TREND', timeframe: '15m', value: 'Golden Cross', signal: 'BULLISH', weight: 5, description: 'Fast EMA 9 crossed above Slow EMA 21' },
-  { id: 3, name: 'RSI (14) Momentum', category: 'MOMENTUM', timeframe: '15m', value: '62.40', signal: 'BULLISH', weight: 4, description: 'RSI in bullish expansion zone (>60)' },
-  { id: 4, name: 'MACD (12, 26, 9)', category: 'MOMENTUM', timeframe: '15m', value: '+14.20', signal: 'BULLISH', weight: 4, description: 'Histogram positive and expanding' },
-  { id: 5, name: 'ADX (14) Trend Strength', category: 'TREND', timeframe: '15m', value: '28.60', signal: 'BULLISH', weight: 4, description: 'ADX > 25 confirming strong trend' },
-  { id: 6, name: 'VWAP Position', category: 'VOLUME', timeframe: 'Intraday', value: '24,245 (Above)', signal: 'BULLISH', weight: 5, description: 'Price holding above VWAP benchmark' },
-  { id: 7, name: 'Bollinger Bands (20, 2)', category: 'VOLATILITY', timeframe: '15m', value: 'Upper Expansion', signal: 'BULLISH', weight: 4, description: 'Riding upper Bollinger band' },
-  { id: 8, name: 'ATR (14) Volatility', category: 'VOLATILITY', timeframe: '15m', value: '142.50', signal: 'BULLISH', weight: 3, description: 'Volatility expansion favorable for buyers' },
-  { id: 9, name: 'Ichimoku Cloud (Kumo)', category: 'TREND', timeframe: '15m', value: 'Above Cloud', signal: 'BULLISH', weight: 4, description: 'Senkou Span A > Span B cloud support' },
-  { id: 10, name: 'Stochastic Oscillator', category: 'MOMENTUM', timeframe: '15m', value: '%K 78.50', signal: 'BULLISH', weight: 3, description: '%K line above %D in bullish zone' },
-  { id: 11, name: 'Donchian Channel (20)', category: 'TREND', timeframe: '15m', value: '20-Bar High', signal: 'BULLISH', weight: 4, description: 'Breaking 20-period highest high' },
-  { id: 12, name: 'Parabolic SAR', category: 'TREND', timeframe: '15m', value: 'Dot Below', signal: 'BULLISH', weight: 3, description: 'SAR trailing stop below price' },
-  { id: 13, name: 'Keltner Channel', category: 'VOLATILITY', timeframe: '15m', value: 'Upper Breakout', signal: 'BULLISH', weight: 4, description: 'Price breaking upper Keltner envelope' },
-  { id: 14, name: 'Central Pivot Range (CPR)', category: 'PATTERN', timeframe: 'Daily', value: 'Above TC', signal: 'BULLISH', weight: 5, description: 'Trading above Top Central Pivot' },
-  { id: 15, name: 'Previous Day High (PDH)', category: 'PATTERN', timeframe: 'Daily', value: 'PDH Cleared', signal: 'BULLISH', weight: 5, description: 'Breakout above previous day high' },
-  { id: 16, name: 'Money Flow Index (MFI)', category: 'VOLUME', timeframe: '15m', value: '68.20', signal: 'BULLISH', weight: 3, description: 'Institutional capital inflow detected' },
-  { id: 17, name: 'Williams %R', category: 'MOMENTUM', timeframe: '15m', value: '-18.40', signal: 'BULLISH', weight: 3, description: 'Strong buying pressure momentum' },
-  { id: 18, name: 'Volume Profile (POC)', category: 'VOLUME', timeframe: 'Intraday', value: 'Above VAH', signal: 'BULLISH', weight: 4, description: 'Price above Value Area High' },
-  { id: 19, name: 'Hull Moving Average (9)', category: 'TREND', timeframe: '15m', value: 'Green (Up)', signal: 'BULLISH', weight: 4, description: 'HMA sloping upwards smoothly' },
-  { id: 20, name: 'MTF Supertrend (5m+15m)', category: 'TREND', timeframe: 'Multi', value: 'Dual Aligned', signal: 'BULLISH', weight: 5, description: '5m and 15m Supertrends aligned UP' },
-  { id: 21, name: 'Commodity Channel (CCI)', category: 'MOMENTUM', timeframe: '15m', value: '+145.00', signal: 'BULLISH', weight: 3, description: 'CCI > +100 bullish momentum' },
-  { id: 22, name: 'TTM Squeeze', category: 'VOLATILITY', timeframe: '15m', value: 'Fired UP', signal: 'BULLISH', weight: 4, description: 'Black dots compression fired bullish' },
-  { id: 23, name: 'Elder Ray Index', category: 'MOMENTUM', timeframe: '15m', value: 'Bull Power +48', signal: 'BULLISH', weight: 3, description: 'Bullish power dominating bears' },
-  { id: 24, name: 'Rate of Change (ROC 12)', category: 'MOMENTUM', timeframe: '15m', value: '+1.85%', signal: 'BULLISH', weight: 3, description: 'Positive velocity price change' },
-  { id: 25, name: 'Fibonacci 61.8% Golden', category: 'PATTERN', timeframe: 'Intraday', value: '24,210 Held', signal: 'BULLISH', weight: 4, description: 'Retracement level successfully defended' },
+/* ───────── 25 indicators ───────── */
+type Sig = "BUY" | "SELL" | "NEUTRAL";
+const GROUPS: { name: string; items: [string, number][] }[] = [
+  { name: "Trend", items: [["EMA 9/21 cross", 6], ["EMA 50/200", 5], ["Supertrend", 6], ["ADX / DMI", 5], ["Ichimoku cloud", 6]] },
+  { name: "Momentum", items: [["RSI 14", 5], ["MACD", 5], ["Stochastic", 5], ["CCI", 4], ["ROC", 5]] },
+  { name: "Volatility", items: [["Bollinger %B", 4], ["ATR regime", 4], ["Keltner", 3], ["India VIX trend", 4], ["Donchian", 3]] },
+  { name: "Volume", items: [["VWAP position", 4], ["OBV", 3], ["MFI", 3], ["Chaikin MF", 2], ["Volume osc.", 3]] },
+  { name: "Pattern", items: [["Engulfing", 3], ["Pin bar", 3], ["Inside bar", 3], ["Double-candle", 3], ["Opening range", 3]] },
 ];
+const SEED_SIG: Sig[] = ["BUY", "BUY", "NEUTRAL", "BUY", "SELL", "BUY", "NEUTRAL", "SELL", "BUY", "BUY", "NEUTRAL", "BUY", "SELL", "NEUTRAL", "BUY", "BUY", "BUY", "NEUTRAL", "SELL", "BUY", "NEUTRAL", "BUY", "NEUTRAL", "BUY", "NEUTRAL"];
 
-export default function NiftyMartingaleStrategyPage() {
-  const { capital, setCapital } = useCapitalStore();
-  const [activeTab, setActiveTab] = useState<'LIVE_EXECUTION' | 'OVERVIEW' | 'SIGNALS' | 'MARTINGALE' | 'DRAWDOWN' | 'HEATMAP'>('LIVE_EXECUTION');
-  const [isAutoExecuting, setIsAutoExecuting] = useState<boolean>(true);
-  const [startTomorrow, setStartTomorrow] = useState<boolean>(false);
-  
-  // Live Fresh Session States (Reset to 0 Mode)
-  const [sessionPnL, setSessionPnL] = useState<number>(0);
-  const [currentStep, setCurrentStep] = useState<number>(1); // 1, 2, 3, 4
-  const [trades, setTrades] = useState<SimulatedTrade[]>([]);
-  const [winCount, setWinCount] = useState<number>(0);
-  const [lossCount, setLossCount] = useState<number>(0);
+/* ───────── 2.5-year simulation ───────── */
+function simulate(p: number, seed: number) {
+  const r = mulberry32(seed);
+  const days = 630;
+  let step = 1;
+  let eq = 0;
+  let peak = 0;
+  let dd = 0;
+  let streak = 0;
+  let worst = 0;
+  let wins = 0;
+  let losses = 0;
+  let exhaust = 0;
+  let gp = 0;
+  let gl = 0;
+  const curve: number[] = [0];
+  for (let d = 0; d < days; d++) {
+    for (let k = 0; k < 3; k++) {
+      const lots = 2 ** (step - 1);
+      if (r() < p) {
+        const v = lots * QTY * PTS;
+        eq += v; gp += v; wins++; streak = 0; step = 1;
+      } else {
+        const v = lots * QTY * PTS;
+        eq -= v; gl += v; losses++; streak++; worst = Math.max(worst, streak);
+        step++;
+        if (step > 4) { step = 1; exhaust++; }
+      }
+      peak = Math.max(peak, eq);
+      dd = Math.max(dd, peak - eq);
+    }
+    curve.push(eq);
+  }
+  return { curve, eq, dd, worst, wins, losses, exhaust, pf: gl ? gp / gl : 0, days };
+}
 
-  // Auto-set capital to min 5L if not set
+export default function Martingale() {
+  const [view, setView] = useState<View>("live");
+  const [ai, setAi] = useState(true);
+
+  /* live session */
+  const [step, setStep] = useState(1);
+  const [pnl, setPnl] = useState(0);
+  const [trades, setTrades] = useState<TRow[]>([]);
+  const n = useRef(1);
+  const trade = (win: boolean) => {
+    const lots = 2 ** (step - 1);
+    const v = lots * QTY * PTS;
+    const exhausted = !win && step >= 4;
+    setPnl((x) => x + (win ? v : -v));
+    const row: TRow = { n: n.current++, step, lots, res: win ? "WIN" : exhausted ? "STOP-OUT" : "LOSS", pnl: win ? v : -v };
+    setTrades((t) => [row, ...t].slice(0, 40));
+    setStep(win || exhausted ? 1 : step + 1);
+  };
+  const auto = () => {
+    let s = step;
+    let acc = 0;
+    const out: TRow[] = [];
+    for (let i = 0; i < 10; i++) {
+      const lots = 2 ** (s - 1);
+      const v = lots * QTY * PTS;
+      const win = Math.random() < 0.58;
+      const ex = !win && s >= 4;
+      acc += win ? v : -v;
+      out.unshift({ n: n.current++, step: s, lots, res: win ? "WIN" : ex ? "STOP-OUT" : "LOSS", pnl: win ? v : -v });
+      s = win || ex ? 1 : s + 1;
+    }
+    setStep(s);
+    setPnl((x) => x + acc);
+    setTrades((t) => [...out, ...t].slice(0, 40));
+  };
+
+  /* consensus grid */
+  const [sigs, setSigs] = useState<Sig[]>(SEED_SIG);
   useEffect(() => {
-    if (capital < 500000) {
-      setCapital(500000);
+    const id = setInterval(() => setSigs((s) => { const c = [...s]; const i = Math.floor(Math.random() * 25); c[i] = (["BUY", "SELL", "NEUTRAL"] as Sig[])[Math.floor(Math.random() * 3)]; return c; }), 2200);
+    return () => clearInterval(id);
+  }, []);
+  const flat = GROUPS.flatMap((g) => g.items.map(([name, w]) => ({ g: g.name, name, w })));
+  const score = flat.reduce((s, it, i) => s + it.w * (sigs[i] === "BUY" ? 1 : sigs[i] === "SELL" ? -1 : 0), 0);
+  const verdict = score >= 25 ? "BUY CONSENSUS" : score <= -25 ? "SELL CONSENSUS" : "NO CONSENSUS · STAND ASIDE";
+
+  const sim = useMemo(() => simulate(0.56, 2024), []);
+  const monthly = useMemo(() => {
+    const rows: (number | null)[][] = [];
+    for (let y = 0; y < 3; y++) {
+      const row: (number | null)[] = [];
+      for (let m = 0; m < 12; m++) {
+        const idx = y * 12 + m;
+        if (idx >= 30) { row.push(null); continue; }
+        const a = Math.floor((idx * sim.days) / 30);
+        const b = Math.floor(((idx + 1) * sim.days) / 30);
+        row.push(((sim.curve[b] - sim.curve[a]) / 1_000_000) * 100);
+      }
+      rows.push(row);
     }
-  }, [capital, setCapital]);
-
-  // Martingale Lot Helper
-  const currentLots = Math.pow(2, currentStep - 1); // Step 1: 1 lot, Step 2: 2 lots, Step 3: 4 lots, Step 4: 8 lots
-  const currentQty = currentLots * 65;
-
-  // Execute Simulated Trade
-  const handleSimulateTrade = (outcome: 'WIN' | 'LOSS') => {
-    const timeStr = new Date().toLocaleTimeString();
-    const isWin = outcome === 'WIN';
-    const tradePnl = isWin ? 4000 * currentLots : -8000 * currentLots;
-
-    const newTrade: SimulatedTrade = {
-      id: `trade_${Date.now()}`,
-      time: timeStr,
-      action: 'BUY 24300 CE',
-      step: currentStep,
-      lots: currentLots,
-      qty: currentQty,
-      entryPrice: 120.0,
-      exitPrice: isWin ? 120.0 + (4000 / currentQty) : Math.max(10, 120.0 - (8000 / currentQty)),
-      pnl: tradePnl,
-      result: isWin ? 'WIN' : 'LOSS',
-    };
-
-    setTrades(prev => [newTrade, ...prev]);
-    setSessionPnL(prev => prev + tradePnl);
-
-    if (isWin) {
-      setWinCount(prev => prev + 1);
-      // Reset Martingale back to Step 1 on Win
-      setCurrentStep(1);
-    } else {
-      setLossCount(prev => prev + 1);
-      // Double lots on loss (up to max Step 4 / 8 Lots)
-      setCurrentStep(prev => Math.min(4, prev + 1));
-    }
-  };
-
-  // Reset Session to Fresh 0
-  const handleResetSession = () => {
-    setSessionPnL(0);
-    setCurrentStep(1);
-    setTrades([]);
-    setWinCount(0);
-    setLossCount(0);
-  };
+    return rows;
+  }, [sim]);
+  const ytd = monthly.map((r) => r.reduce<number>((s, v) => s + (v ?? 0), 0));
+  const matrix = [1, 2, 3, 4].map((s) => {
+    const lots = 2 ** (s - 1);
+    const q = lots * QTY;
+    const cum = [...Array(s)].reduce((a, _, i) => a + 2 ** i * QTY * PTS, 0);
+    return { s, lots, q, prem: q * 120, risk: q * PTS, cum, win: q * PTS, net: q * PTS - (cum - q * PTS) };
+  });
 
   return (
-    <div className="space-y-6">
-      
-      {/* Top Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#7c3aed]/10 text-[#7c3aed] font-mono text-xs font-semibold border border-[#7c3aed]/20">
-              MIN CAPITAL: ₹5 LAKHS
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#10b981]/10 text-[#10b981] font-mono text-xs font-semibold border border-[#10b981]/20">
-              x2 MARTINGALE ENGINE (1→2→4→8 LOTS)
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[#1a1a2e] font-mono text-xs font-semibold border border-slate-200">
-              25 SIGNALS
-            </span>
-          </div>
-          <h1 className="text-xl font-bold text-[#1a1a2e] mt-2 font-heading">
-            Nifty Option Buying — Martingale AI Engine
-          </h1>
-          <p className="text-xs text-[#64748b] mt-1 font-medium">
-            Fresh execution baseline starting at ₹5 Lakhs. Real-time 25 indicator AI signal consensus with x2 lot multiplier.
-          </p>
-        </div>
+    <>
+      <PageHead idx="13 · Simulate" title={<>Martingale <em className="text-mute">AI</em></>} kicker="A ×2 lot ladder (1 → 2 → 4 → 8) gated by a 25-indicator consensus. A ladder only works until it runs out of rungs — the matrices below show exactly where." sim>
+        <Toggle on={ai} onChange={setAi} label={ai ? "AI executor on" : "AI executor off"} />
+      </PageHead>
 
-        {/* Reset & AI Controls */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleResetSession}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white/70 hover:bg-white text-xs font-semibold text-[#1a1a2e] hover:text-[#7c3aed] flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-            title="Reset session PnL and trade log to 0"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-[#7c3aed]" />
-            Reset All to Fresh ₹5L
-          </button>
-
-          <button
-            onClick={() => setIsAutoExecuting(!isAutoExecuting)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-md ${
-              isAutoExecuting 
-                ? 'bg-[#ef4444]/10 text-[#ef4444] border border-[#ef4444]/30 hover:bg-[#ef4444]/20'
-                : 'bg-[#10b981] text-white hover:bg-[#059669]'
-            }`}
-          >
-            <Bot className="w-4 h-4" />
-            {isAutoExecuting ? 'Pause AI Executor' : 'Enable AI Executor'}
-          </button>
-        </div>
+      <div data-r className="mb-6 overflow-x-auto">
+        <Seg value={view} onChange={setView} options={[
+          { value: "live", label: "Fresh live session" }, { value: "backtest", label: "2.5-yr backtest" }, { value: "grid", label: "Consensus grid" },
+          { value: "matrix", label: "×2 recovery matrix" }, { value: "dd", label: "Drawdown recovery" }, { value: "heat", label: "Monthly heatmap" },
+        ]} />
       </div>
+      {!ai && <div className="mb-4"><Notice tone="warn">AI executor is off. The consensus gate is bypassed and the session simulator is locked.</Notice></div>}
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200/80 gap-2 overflow-x-auto">
-        {[
-          { id: 'LIVE_EXECUTION' as const, label: '⚡ Fresh Live Session (₹5L Base)' },
-          { id: 'OVERVIEW' as const, label: '📊 2.5-Yr Backtest Report' },
-          { id: 'SIGNALS' as const, label: '🔍 25 Indicator Signals (88%)' },
-          { id: 'MARTINGALE' as const, label: '🎲 x2 Martingale Matrix' },
-          { id: 'DRAWDOWN' as const, label: '📉 Drawdown Recovery Table' },
-          { id: 'HEATMAP' as const, label: '🗓 Monthly Heatmap' },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2.5 text-xs font-semibold transition-all border-b-2 cursor-pointer ${
-              activeTab === tab.id
-                ? 'border-[#7c3aed] text-[#7c3aed] bg-[#7c3aed]/5'
-                : 'border-transparent text-[#64748b] hover:text-[#1a1a2e]'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 0: FRESH LIVE EXECUTION SESSION (Reset to 0 Mode) */}
-      {activeTab === 'LIVE_EXECUTION' && (
-        <div className="space-y-6">
-          
-          {/* Real-Time Trading Schedule Banner */}
-          <div className="card p-5 rounded-2xl bg-gradient-to-r from-white/80 to-[#7c3aed]/5 border border-white/80 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-[#7c3aed]" />
-                  <h3 className="text-base font-bold text-[#1a1a2e] font-heading">Intraday Option Buying Schedule (Tomorrow Mode)</h3>
+      {view === "live" && (
+        <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <Panel title="Lot ladder" idx="A" right={<Chip tone="ember">FRESH 0 · ₹0 START</Chip>}>
+            <div className="grid grid-cols-4 gap-px border border-line bg-line">
+              {[1, 2, 3, 4].map((s) => (
+                <div key={s} className={cx("p-4 transition-colors", s === step ? "bg-ember text-on-ember" : "bg-panel")}>
+                  <div className="lbl !text-inherit opacity-70">Step {s}</div>
+                  <div className="disp mt-3 text-[56px] leading-none">{2 ** (s - 1)}</div>
+                  <div className="num mt-2 text-[11px] opacity-70">{2 ** (s - 1) * QTY} qty</div>
                 </div>
-                <p className="text-xs text-[#64748b] mt-1 font-medium">
-                  The AI consensus engine automatically executes Nifty option trades based on 15m candle closes.
-                </p>
-              </div>
-
-              <button
-                onClick={() => {
-                  setStartTomorrow(!startTomorrow);
-                  if (!startTomorrow) handleResetSession();
-                }}
-                className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-all cursor-pointer shadow-md ${
-                  startTomorrow
-                    ? 'bg-[#10b981] text-white shadow-[#10b981]/25'
-                    : 'bg-[#7c3aed] text-white hover:bg-[#6d28d9] shadow-[#7c3aed]/25'
-                }`}
-              >
-                {startTomorrow ? (
-                  <>
-                    <Check className="w-4 h-4" /> Ready for Tomorrow (9:15 AM)
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-4 h-4" /> Start Real Trading Tomorrow (9:15 AM)
-                  </>
-                )}
-              </button>
+              ))}
             </div>
-
-            {/* Time windows schedule */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono pt-2">
-              <div className="p-3 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#94a3b8] text-[10px] uppercase font-bold block">09:15 AM - 09:30 AM</span>
-                <span className="text-[#1a1a2e] font-bold">Opening Range Calibration</span>
-                <span className="text-[10px] text-[#64748b] block mt-0.5 font-sans">First 15m candle & CPR levels set</span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#94a3b8] text-[10px] uppercase font-bold block">09:30 AM Consensus</span>
-                <span className="text-[#7c3aed] font-bold">Signal Trigger #1</span>
-                <span className="text-[10px] text-[#64748b] block mt-0.5 font-sans">Enters 1 Lot (65 Qty) CE/PE</span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#94a3b8] text-[10px] uppercase font-bold block">09:30 AM - 03:15 PM</span>
-                <span className="text-[#10b981] font-bold">x2 Martingale Scaling</span>
-                <span className="text-[10px] text-[#64748b] block mt-0.5 font-sans">Doubles lot on SL → Resets on TP</span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#94a3b8] text-[10px] uppercase font-bold block">03:15 PM Square-off</span>
-                <span className="text-[#ef4444] font-bold">Intraday Position Close</span>
-                <span className="text-[10px] text-[#64748b] block mt-0.5 font-sans">0 overnight risk exposure</span>
-              </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button className="btn btn-sm" disabled={!ai} onClick={() => trade(true)}>Simulate win (+{PTS} pts)</button>
+              <button className="btn btn-sm btn-danger" disabled={!ai} onClick={() => trade(false)}>Simulate loss (−{PTS} pts)</button>
+              <button className="btn btn-sm" disabled={!ai} onClick={auto}>Auto ×10 @ 58%</button>
+              <button className="btn btn-sm" onClick={() => { setStep(1); setPnl(0); setTrades([]); }}>Reset</button>
             </div>
-          </div>
-
-          {/* Top Session Stats Bar */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            
-            {/* Capital */}
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">Base Capital</span>
-              <span className="text-xl font-bold font-mono text-[#1a1a2e] block mt-1">
-                ₹{capital.toLocaleString('en-IN')}
-              </span>
-              <span className="text-[10px] text-[#7c3aed] mt-0.5 block font-semibold">Minimum ₹5 Lakhs Base</span>
+            <KpiGrid cols={3} className="mt-5">
+              <Kpi label="Session PnL" value={inr(pnl, { sign: true })} tone={tone(pnl)} />
+              <Kpi label="Next lots" value={`${2 ** (step - 1)} lots`} sub={`${2 ** (step - 1) * QTY} qty · risk ${inr(2 ** (step - 1) * QTY * PTS)}`} />
+              <Kpi label="Trades" value={trades.length} />
+            </KpiGrid>
+            {step === 4 && <div className="mt-4"><Notice tone="loss">Final rung. A loss now ends the ladder with a stop-out of {inr(8 * QTY * PTS)} and resets to step 1.</Notice></div>}
+          </Panel>
+          <Panel title="Session trades" idx="B" flush>
+            <div className="max-h-[420px] overflow-y-auto">
+              <Table>
+                <thead><tr><th>#</th><th>Step</th><th>Lots</th><th>Result</th><th className="r">PnL</th></tr></thead>
+                <tbody>
+                  {trades.map((t) => <tr key={t.n}><td className="text-faint">{t.n}</td><td>{t.step}</td><td>{t.lots}</td><td className={t.res === "WIN" ? "text-gain" : "text-loss"}>{t.res}</td><td className={cx("r", tone(t.pnl))}>{inr(t.pnl, { sign: true })}</td></tr>)}
+                  {!trades.length && <tr><td colSpan={5} className="text-faint">No trades — a fresh session starts at ₹0.</td></tr>}
+                </tbody>
+              </Table>
             </div>
-
-            {/* Live Session Net PnL */}
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">Live Session P&L</span>
-              <span className={`text-xl font-bold font-mono block mt-1 ${
-                sessionPnL > 0 ? 'text-[#10b981]' : sessionPnL < 0 ? 'text-[#ef4444]' : 'text-[#1a1a2e]'
-              }`}>
-                {sessionPnL >= 0 ? '+' : ''}₹{sessionPnL.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-              <span className="text-[10px] text-[#64748b] mt-0.5 block font-medium">
-                {trades.length === 0 ? 'Fresh Session (0 Trades)' : `${trades.length} Trades Executed`}
-              </span>
-            </div>
-
-            {/* Current Martingale Lot Sizing */}
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">Current Martingale Step</span>
-              <span className="text-xl font-bold font-mono text-[#7c3aed] block mt-1">
-                Step {currentStep}: {currentLots} Lot ({currentQty} Qty)
-              </span>
-              <span className="text-[10px] text-[#64748b] mt-0.5 block font-medium">Doubles on Loss → Resets on Win</span>
-            </div>
-
-            {/* Win Rate */}
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">Session Score</span>
-              <span className="text-xl font-bold font-mono text-[#10b981] block mt-1">
-                {winCount} Wins / {lossCount} Losses
-              </span>
-              <span className="text-[10px] text-[#64748b] mt-0.5 block font-medium">
-                {trades.length > 0 ? `${Math.round((winCount / trades.length) * 100)}% Win Rate` : 'Ready to trade'}
-              </span>
-            </div>
-
-          </div>
-
-          {/* Interactive Trade Trigger Simulator */}
-          <div className="card p-6 rounded-2xl space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#1a1a2e] flex items-center gap-2 font-heading">
-                  <Zap className="w-4 h-4 text-[#7c3aed]" /> Live AI Trade Trigger Panel
-                </h3>
-                <p className="text-xs text-[#64748b] mt-0.5 font-medium">
-                  Simulate live 25-indicator consensus trades with x2 Martingale lot scaling (1 Lot → 2 Lots → 4 Lots → 8 Lots).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => handleSimulateTrade('WIN')}
-                  className="px-4 py-2 rounded-xl bg-[#10b981]/10 text-[#10b981] border border-[#10b981]/30 hover:bg-[#10b981] hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  Simulate Win (+{currentLots}x ₹4,000)
-                </button>
-
-                <button
-                  onClick={() => handleSimulateTrade('LOSS')}
-                  className="px-4 py-2 rounded-xl bg-[#ef4444]/10 text-[#ef4444] border border-[#ef4444]/30 hover:bg-[#ef4444] hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <TrendingDown className="w-3.5 h-3.5" />
-                  Simulate Loss (-{currentLots}x ₹8,000)
-                </button>
-
-                <button
-                  onClick={handleResetSession}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-[#64748b] hover:text-[#1a1a2e] hover:bg-slate-100 text-xs font-mono font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset 0
-                </button>
-              </div>
-            </div>
-
-            {/* Active Execution State Details */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono pt-2">
-              <div className="p-3.5 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#64748b] block mb-1 font-sans text-[11px]">AI Consensus Signal:</span>
-                <span className="text-[#10b981] font-bold text-sm">22/25 Indicators Bullish (88%)</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#64748b] block mb-1 font-sans text-[11px]">Current Order Sizing:</span>
-                <span className="text-[#7c3aed] font-bold text-sm">{currentLots} Lot ({currentQty} Nifty Qty)</span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-white/70 border border-slate-200">
-                <span className="text-[#64748b] block mb-1 font-sans text-[11px]">Next Trade Target / SL:</span>
-                <span className="text-[#1a1a2e] font-bold text-sm">TP: +₹{4000 * currentLots} | SL: -₹{8000 * currentLots}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Session Trade Log Table */}
-          <div className="card p-6 rounded-2xl space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="text-sm font-bold text-[#1a1a2e] font-heading">Fresh Session Trade Log</h3>
-              <span className="text-xs text-[#64748b] font-mono font-semibold">{trades.length} Executed Trades</span>
-            </div>
-
-            {trades.length === 0 ? (
-              <div className="p-8 text-center rounded-xl bg-slate-50 border border-slate-200 text-[#64748b] text-xs font-medium">
-                Session reset to 0. Click <span className="text-[#10b981] font-bold">Simulate Win</span> or <span className="text-[#ef4444] font-bold">Simulate Loss</span> above to test AI Martingale trades with ₹5 Lakhs minimum capital!
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs font-mono text-left">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-[#64748b] uppercase text-[10px] font-bold">
-                      <th className="py-2.5 px-3">TIME</th>
-                      <th className="py-2.5 px-3">ACTION</th>
-                      <th className="py-2.5 px-3">STEP</th>
-                      <th className="py-2.5 px-3">LOTS (QTY)</th>
-                      <th className="py-2.5 px-3">ENTRY → EXIT</th>
-                      <th className="py-2.5 px-3 text-right">REALIZED P&L</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-semibold">
-                    {trades.map((t) => (
-                      <tr key={t.id} className={t.result === 'WIN' ? 'bg-[#10b981]/5' : 'bg-[#ef4444]/5'}>
-                        <td className="py-3 px-3 text-[#64748b]">{t.time}</td>
-                        <td className="py-3 px-3 font-bold text-[#1a1a2e]">{t.action}</td>
-                        <td className="py-3 px-3 text-[#7c3aed]">Step {t.step}</td>
-                        <td className="py-3 px-3 text-[#1a1a2e]">{t.lots} Lot ({t.qty})</td>
-                        <td className="py-3 px-3 text-[#64748b]">₹{t.entryPrice.toFixed(2)} → ₹{t.exitPrice.toFixed(2)}</td>
-                        <td className={`py-3 px-3 text-right font-bold ${t.pnl >= 0 ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-                          {t.pnl >= 0 ? '+' : ''}₹{t.pnl.toLocaleString('en-IN')}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
+          </Panel>
         </div>
       )}
 
-      {/* TAB 1: REPORT OVERVIEW */}
-      {activeTab === 'OVERVIEW' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">TOTAL NET P&L</span>
-              <span className="text-xl font-bold font-mono text-[#10b981] block mt-1">₹6,07,574</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">over 2.5 yrs • 1-lot base</span>
-            </div>
-
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">ANNUALIZED PROFIT</span>
-              <span className="text-xl font-bold font-mono text-[#10b981] block mt-1">₹2,43,030</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">per 1-lot deployment</span>
-            </div>
-
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">AVG MONTHLY PROFIT</span>
-              <span className="text-xl font-bold font-mono text-[#10b981] block mt-1">₹20,252</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">27 of 30 months positive</span>
-            </div>
-
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">MAX DRAWDOWN</span>
-              <span className="text-xl font-bold font-mono text-[#ef4444] block mt-1">-₹30,166</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">deepest peak-to-trough</span>
-            </div>
-
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">AVG RECOVERY TIME</span>
-              <span className="text-xl font-bold font-mono text-[#1a1a2e] block mt-1">4 days</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">longest 22 days</span>
-            </div>
-
-            <div className="card p-4 rounded-2xl">
-              <span className="text-[10px] text-[#64748b] uppercase font-bold block">DAILY WIN RATE</span>
-              <span className="text-xl font-bold font-mono text-[#10b981] block mt-1">68%</span>
-              <span className="text-[10px] text-[#94a3b8] mt-0.5 block">profit factor 1.76</span>
-            </div>
-          </div>
-        </div>
+      {view === "backtest" && (
+        <>
+          <div className="mb-3"><Chip tone="warn">SIMULATED DEMO · seeded synthetic outcomes · p(win)=56% · 3 trades/day · 630 sessions</Chip></div>
+          <KpiGrid cols={4} className="mb-4">
+            <Kpi big label="Total PnL" value={inr(sim.eq, { sign: true })} tone={tone(sim.eq)} sub={`1 base lot × ${QTY} qty`} />
+            <Kpi label="Win rate" value={pct((sim.wins / (sim.wins + sim.losses)) * 100, 1)} sub={`${sim.wins}W · ${sim.losses}L`} />
+            <Kpi label="Max drawdown" value={inr(sim.dd)} tone="text-loss" sub="peak-to-trough, ₹" />
+            <Kpi label="Profit factor" value={num(sim.pf)} />
+            <Kpi label="Longest loss streak" value={sim.worst} sub="consecutive trades" />
+            <Kpi label="Ladder exhaustions" value={sim.exhaust} sub="4 straight losses" tone="text-warn" />
+            <Kpi label="Trades" value={(sim.wins + sim.losses).toLocaleString("en-IN")} />
+            <Kpi label="Window" value="2.5 years" sub="630 sessions" />
+          </KpiGrid>
+          <Panel title="Cumulative PnL" idx="A">
+            <LineChart height={280} series={[{ name: "PnL", data: sim.curve, fill: true, color: "var(--ember)" }]} xLabels={sim.curve.map((_, i) => `Day ${i}`)} yFmt={(v) => `${(v / 1e5).toFixed(1)}L`} baseline={0} />
+          </Panel>
+        </>
       )}
 
-      {/* TAB 2: 25 INDICATOR SIGNALS */}
-      {activeTab === 'SIGNALS' && (
-        <div className="space-y-6">
-          <div className="card p-5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Bot className="w-5 h-5 text-[#7c3aed]" />
-                <h3 className="text-base font-bold text-[#1a1a2e] font-heading">AI Signal Consensus Engine</h3>
-              </div>
-              <p className="text-xs text-[#64748b] mt-1 font-medium">
-                Scans 25 Technical Indicators real-time across 15m, 5m, and Daily timeframes to calculate directional probability.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <span className="text-[10px] text-[#64748b] uppercase font-bold block">Consensus Score</span>
-                <span className="text-2xl font-bold font-mono text-[#7c3aed]">88% Bullish</span>
-              </div>
-              <div className="text-center border-l border-slate-200 pl-6">
-                <span className="text-[10px] text-[#64748b] uppercase font-bold block">Next AI Execution</span>
-                <span className="text-xs font-mono text-[#10b981] font-bold">BUY NIFTY 24300 CE</span>
-              </div>
-            </div>
+      {view === "grid" && (
+        <>
+          <KpiGrid cols={3} className="mb-4">
+            <Kpi big label="Consensus score" value={`${score > 0 ? "+" : ""}${score}`} tone={tone(score)} sub="range −100 … +100" />
+            <Kpi label="Verdict" value={<span className={cx("text-[16px]", score >= 25 ? "text-gain" : score <= -25 ? "text-loss" : "text-warn")}>{verdict}</span>} sub="live-ticking demo signals" />
+            <Kpi label="Gate" value={ai ? (Math.abs(score) >= 25 ? "OPEN" : "CLOSED") : "BYPASSED"} sub="needs |score| ≥ 25" />
+          </KpiGrid>
+          <div className="grid gap-4 lg:grid-cols-5">
+            {GROUPS.map((g, gi) => {
+              const base = GROUPS.slice(0, gi).reduce((s, x) => s + x.items.length, 0);
+              const sub = g.items.reduce((s, [, w], i) => s + w * (sigs[base + i] === "BUY" ? 1 : sigs[base + i] === "SELL" ? -1 : 0), 0);
+              const tw = g.items.reduce((s, [, w]) => s + w, 0);
+              return (
+                <Panel key={g.name} title={g.name} idx={`${tw}%`} right={<span className={cx("num text-[11px]", tone(sub))}>{sub > 0 ? "+" : ""}{sub}</span>} flush>
+                  <ul>
+                    {g.items.map(([name, w], i) => {
+                      const sg = sigs[base + i];
+                      return (
+                        <li key={name} className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5 text-[12px] last:border-b-0">
+                          <span className="min-w-0 truncate">{name} <span className="num text-faint">{w}</span></span>
+                          <Chip tone={sg === "BUY" ? "gain" : sg === "SELL" ? "loss" : undefined}>{sg}</Chip>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Panel>
+              );
+            })}
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {INDICATORS_25.map((ind) => (
-              <div key={ind.id} className="card p-4 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#1a1a2e]">
-                    #{ind.id} {ind.name}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#10b981]/10 text-[#10b981] font-bold border border-[#10b981]/20">
-                    {ind.signal}
-                  </span>
-                </div>
-
-                <div className="flex justify-between text-xs font-mono font-semibold">
-                  <span className="text-[#64748b]">Value / State:</span>
-                  <span className="text-[#7c3aed]">{ind.value}</span>
-                </div>
-
-                <p className="text-[11px] text-[#64748b] font-medium">
-                  {ind.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
+        </>
       )}
 
-      {/* TAB 3: MARTINGALE MATRIX */}
-      {activeTab === 'MARTINGALE' && (
-        <div className="card p-6 rounded-2xl space-y-4">
-          <h2 className="text-sm font-bold text-[#1a1a2e] font-heading">x2 Martingale Position Sizing Matrix</h2>
-          <p className="text-xs text-[#64748b] font-medium">
-            When Trade #1 incurs a stop-loss, the AI instantly doubles position size on the next setup. Winning trades immediately reset sizing back to Step 1 (1 Lot base).
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2">
-            {[
-              { step: 1, lots: 1, qty: 65, target: '₹4,000', sl: '₹8,000', label: 'Initial Entry (Base)', color: 'border-[#7c3aed]' },
-              { step: 2, lots: 2, qty: 130, target: '₹8,000', sl: '₹16,000', label: 'Step 2 (After 1 SL)', color: 'border-amber-400' },
-              { step: 3, lots: 4, qty: 260, target: '₹16,000', sl: '₹32,000', label: 'Step 3 (After 2 SLs)', color: 'border-rose-400' },
-              { step: 4, lots: 8, qty: 520, target: '₹32,000', sl: '₹64,000', label: 'Max Step (After 3 SLs)', color: 'border-[#ef4444]' },
-            ].map((item) => (
-              <div 
-                key={item.step}
-                className={`p-4 rounded-xl border bg-white/70 ${item.color} ${
-                  currentStep === item.step ? 'ring-2 ring-[#7c3aed] shadow-md' : ''
-                }`}
-              >
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-xs font-mono font-bold text-[#1a1a2e]">Step {item.step}</span>
-                  <span className="text-xs font-mono text-[#7c3aed] font-bold">{item.lots} Lot ({item.qty} qty)</span>
-                </div>
-                <span className="text-[10px] text-[#64748b] font-medium block mb-2">{item.label}</span>
-                <div className="text-xs font-mono space-y-1 pt-2 border-t border-slate-100">
-                  <div className="flex justify-between">
-                    <span className="text-[#64748b]">Target:</span>
-                    <span className="text-[#10b981] font-bold">{item.target}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#64748b]">Stop Loss:</span>
-                    <span className="text-[#ef4444] font-bold">{item.sl}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+      {view === "matrix" && (
+        <Panel title="×2 martingale recovery matrix" idx="A" flush>
+          <Table>
+            <thead><tr><th>Step</th><th className="r">Lots</th><th className="r">Qty</th><th className="r">Premium outlay @ ₹120</th><th className="r">Stop-loss risk</th><th className="r">Cumulative loss if stopped</th><th className="r">Profit if win</th><th className="r">Net after recovery</th></tr></thead>
+            <tbody>
+              {matrix.map((m) => (
+                <tr key={m.s}><td>{m.s}</td><td className="r">{m.lots}</td><td className="r">{m.q}</td><td className="r">{inr(m.prem)}</td><td className="r text-loss">{inr(m.risk)}</td><td className="r text-loss">{inr(m.cum)}</td><td className="r text-gain">{inr(m.win)}</td><td className="r">{inr(m.net, { sign: true })}</td></tr>
+              ))}
+            </tbody>
+          </Table>
+          <div className="space-y-3 border-t border-line p-4 text-[12.5px] leading-relaxed text-mute">
+            <p>Whatever rung wins, the net is always one base win ({inr(QTY * PTS)}) — the ladder trades small, frequent gains for rare, large losses.</p>
+            <p>At a 58% win rate, four consecutive losses occur with probability (0.42)⁴ = <span className="num text-ink">3.11%</span> per cycle, a {inr(matrix[3].cum)} hit that wipes roughly {Math.round(matrix[3].cum / (QTY * PTS))} base wins.</p>
           </div>
-        </div>
+        </Panel>
       )}
 
-    </div>
+      {view === "dd" && (
+        <Panel title="Drawdown recovery" idx="A" flush>
+          <Table>
+            <thead><tr><th className="r">Drawdown</th><th className="r">Capital left (of ₹10,00,000)</th><th className="r">Loss</th><th className="r">Gain needed to recover</th><th className="r">Months @ 2.1%/mo</th></tr></thead>
+            <tbody>
+              {[5, 10, 15, 20, 25, 30, 40, 50].map((d) => {
+                const f = d / 100;
+                return (
+                  <tr key={d}><td className="r text-loss">−{d}%</td><td className="r">{inr(1_000_000 * (1 - f))}</td><td className="r">{inr(1_000_000 * f)}</td><td className="r">{pct((f / (1 - f)) * 100, 1)}</td><td className="r">{num(Math.log(1 / (1 - f)) / Math.log(1.021), 1)}</td></tr>
+                );
+              })}
+            </tbody>
+          </Table>
+          <p className="border-t border-line p-4 text-[12px] text-mute">Recovery is asymmetric: a 50% drawdown needs a 100% gain. Sizing up after losses compounds this asymmetry.</p>
+        </Panel>
+      )}
+
+      {view === "heat" && (
+        <Panel title="Monthly return heatmap · % of ₹10,00,000" idx="A" right={<Chip tone="warn">SIMULATED DEMO</Chip>}>
+          <HeatGrid rows={["2024", "2025", "2026"]} cols={[...MONTHS, "YTD"]} values={monthly.map((r, i) => [...r, ytd[i]])} fmt={(v) => v.toFixed(1)} rowW={56} cell={44} hotCol="YTD" />
+          <div className="mt-6"><HBars data={ytd.map((v, i) => ({ label: ["2024", "2025", "2026 (H1)"][i], value: v }))} fmt={(v) => pct(v, 1, true)} labelW={90} /></div>
+        </Panel>
+      )}
+    </>
   );
 }

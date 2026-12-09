@@ -1,173 +1,76 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { 
-  Bot, Send, Sparkles, Code2, AlertTriangle, PlayCircle, BarChart3, ShieldCheck, User, RefreshCw
-} from 'lucide-react';
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Markdown } from "@/components/markdown";
+import { Chip, Notice, PageHead, Panel, Spinner } from "@/components/ui";
+import { api } from "@/lib/api";
+import { cx } from "@/lib/format";
 
-interface Message {
-  sender: 'AI' | 'USER';
-  text: string;
-  code?: string;
-}
+type Msg = { role: "user" | "assistant"; text: string };
+const QUICK = [
+  ["VWAP strategy code", "Write a VWAP reversion strategy in the Python DSL"],
+  ["Market regime status", "What is the current market regime?"],
+  ["Kelly Criterion sizing", "Kelly Criterion sizing for a 55% win rate and 1.5 RR"],
+] as const;
 
-export default function AIAssistant() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      sender: 'AI',
-      text: 'Igris AI Assistant initialized. Equipped with Market Regime Detectors, Strategy Optimizer, and Risk Advisors. How can I assist your quantitative terminal session?'
-    }
+export default function Copilot() {
+  const [msgs, setMsgs] = useState<Msg[]>([
+    { role: "assistant", text: "I'm the **IGRIS quant copilot**, a rule-based assistant with no live data.\n\nPick a template below or ask for **VWAP strategy code**, the **market regime**, or **Kelly sizing**." },
   ]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs, busy]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim()) return;
-
-    const userText = input;
-    setMessages(prev => [...prev, { sender: 'USER', text: userText }]);
-    setInput('');
-    setLoading(true);
-
+  async function send(text: string) {
+    const t = text.trim();
+    if (!t || busy) return;
+    setMsgs((m) => [...m, { role: "user", text: t }]);
+    setInput("");
+    setBusy(true);
+    setErr(null);
     try {
-      // Direct mock response matching advanced quant logic.
-      // In production, this targets /api/ai/chat or groq-compound server.
-      setTimeout(() => {
-        let aiText = '';
-        let codeSnippet = undefined;
-
-        const textClean = userText.toLowerCase();
-        if (textClean.includes('vwap') || textClean.includes('strategy')) {
-          aiText = 'Here is the compiled Python code implementation for a VWAP Reversal Strategy, utilizing Bollinger upper/lower band offsets to trigger mean reversion.';
-          codeSnippet = `import pandas as pd\nfrom strategies.base import BaseStrategy\n\nclass VWAPReversal(BaseStrategy):\n    def on_candle(self, df: pd.DataFrame):\n        latest = df.iloc[-1]\n        # Sell at upper band offset, Buy at lower band offset\n        if latest["close"] >= latest["vwap"] + 20:\n            return "SELL", "Overextended above VWAP. Initiating fade."\n        if latest["close"] <= latest["vwap"] - 20:\n            return "BUY", "Overextended below VWAP. Initiating mean reversion."\n        return None, "Hold positions."`;
-        } else if (textClean.includes('regime') || textClean.includes('market')) {
-          aiText = 'CURRENT MARKET REGIME STATUS:\n• Nifty Index: High Volatility Bullish (India VIX at 13.42, PCR bullish at 1.14).\n• Advancing sectors: IT, BANK. Declining: AUTO.\n• Recommendation: Defer strict momentum; favor range-fade options spreads (straddles/condors).';
-        } else if (textClean.includes('risk') || textClean.includes('kelly')) {
-          aiText = 'KELLY CRITERION SIZING REPORT:\n• Win Probability (W): 62.5%\n• Reward-to-Risk (R): 1.50\n• Kelly Sizing % = W - [(1 - W) / R] = 0.625 - [0.375 / 1.50] = 37.5%.\n• Recommended Sizing: Fractional 1/4 Kelly size (9.37% of capital per trade) for drawdown safety.';
-        } else {
-          aiText = 'I have evaluated your request and processed the historical parameters. The quantitative profile remains optimal. Would you like me to generate a new options strategy or optimize SL settings?';
-        }
-
-        setMessages(prev => [...prev, { sender: 'AI', text: aiText, code: codeSnippet }]);
-        setLoading(false);
-      }, 1500);
-    } catch (err) {
-      setMessages(prev => [...prev, { sender: 'AI', text: 'Error dispatching chat request to AI agent.' }]);
-      setLoading(false);
+      const r = await api<{ response?: string; reply?: string }>("/engine/ai/copilot", { body: { query: t } });
+      setMsgs((m) => [...m, { role: "assistant", text: r.response ?? r.reply ?? "No response." }]);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const handleTemplateClick = (prompt: string) => {
-    setInput(prompt);
-  };
+  }
 
   return (
-    <div className="space-y-8 relative z-10 max-w-4xl mx-auto h-[calc(100vh-140px)] flex flex-col justify-between">
-      
-      {/* Title */}
-      <div className="flex justify-between items-center flex-shrink-0">
-        <div>
-          <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-            AI Quant Assistant
-          </h1>
-          <p className="text-xs text-[#64748b]">
-            Consult the AI Strategy Generator, Market Regime Detector, and Portfolio Advisor.
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7c3aed]/10 border border-[#22d3ee]/20">
-          <Sparkles className="w-3.5 h-3.5 text-[#7c3aed]" />
-          <span className="text-[10px] font-mono text-[#7c3aed] font-bold uppercase tracking-wider">Igris LLM Active</span>
-        </div>
+    <>
+      <PageHead idx="17 · Workspace" title={<>Quant <em className="text-mute">copilot</em></>} kicker="Strategy scaffolding, regime reads and position sizing. Replies come from the engine's rule-based copilot endpoint." >
+        <Chip tone="warn">RULE-BASED · NO LIVE DATA</Chip>
+      </PageHead>
+
+      <div className="mb-4 flex flex-wrap gap-2" data-r>
+        {QUICK.map(([label, q]) => (
+          <button key={label} className="btn" disabled={busy} onClick={() => send(q)}>{label}</button>
+        ))}
       </div>
 
-      {/* Chat Messages container */}
-      <div className="flex-1 my-6 card rounded-lg p-6 overflow-y-auto space-y-6 flex flex-col justify-between">
-        
-        {/* Messages list */}
-        <div className="space-y-6 overflow-y-auto flex-1 pr-2">
-          {messages.map((m, idx) => {
-            const isAI = m.sender === 'AI';
-            return (
-              <div 
-                key={idx} 
-                className={`flex gap-4 max-w-[85%] ${isAI ? 'self-start' : 'self-end flex-row-reverse ml-auto'}`}
-              >
-                {/* Avatar */}
-                <div className={`w-8 h-8 rounded-xl border flex-shrink-0 flex items-center justify-center ${
-                  isAI ? 'bg-[#7c3aed]/10 border-[#22d3ee]/25 text-[#7c3aed]' : ' border-white/30 text-[#94a3b8]'
-                }`}>
-                  {isAI ? <Bot className="w-4.5 h-4.5" /> : <User className="w-4.5 h-4.5" />}
-                </div>
-
-                {/* Message body */}
-                <div className={`p-4 rounded-lg text-xs leading-relaxed ${
-                  isAI ? '/65 border border-white/30 text-gray-250 ' : 'bg-[#7c3aed] text-[#1a1a2e] font-semibold'
-                }`}>
-                  <p className="whitespace-pre-line">{m.text}</p>
-                  
-                  {m.code && (
-                    <div className="mt-4 relative font-mono text-[10px] bg-black p-4 rounded-xl border border-gray-950 overflow-x-auto text-gray-300">
-                      <span className="absolute top-2 right-2 text-[8px] text-gray-600 font-bold uppercase font-sans">Python DSL</span>
-                      <pre>{m.code}</pre>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-
-          {loading && (
-            <div className="flex gap-4 max-w-[80%] self-start">
-              <div className="w-8 h-8 rounded-xl bg-[#7c3aed]/10 border border-[#22d3ee]/25 text-[#7c3aed] flex items-center justify-center">
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              </div>
-              <div className="p-4 rounded-lg /65 border border-white/30 text-[#64748b] font-mono text-[10px] uppercase tracking-wider">
-                Igris AI reasoning...
+      <Panel title="Thread" idx="A" flush>
+        <div className="max-h-[56vh] min-h-[320px] space-y-6 overflow-y-auto p-5">
+          {msgs.map((m, i) => (
+            <div key={i} className={cx("flex gap-4", m.role === "user" && "flex-row-reverse")}>
+              <span className={cx("lbl mt-1 w-12 shrink-0", m.role === "user" ? "text-right" : "text-ember")}>{m.role === "user" ? "You" : "Igris"}</span>
+              <div className={cx("min-w-0 max-w-[820px]", m.role === "user" && "border border-line2 bg-raise px-4 py-2.5")}>
+                {m.role === "user" ? <p className="text-[13.5px]">{m.text}</p> : <Markdown text={m.text} />}
               </div>
             </div>
-          )}
-        </div>
-
-        {/* Suggestion prompt templates at the bottom of panel */}
-        <div className="border-t border-white/30 pt-4 flex flex-wrap gap-2.5 flex-shrink-0">
-          {[
-            { label: 'Generate VWAP Strategy', prompt: 'Generate Python code for a VWAP Reversal strategy' },
-            { label: 'Analyze Market Regime', prompt: 'Detect the current market regime trend' },
-            { label: 'Check Kelly Sizing', prompt: 'Evaluate risk of my BankNifty options using Kelly sizing rules' }
-          ].map(tpl => (
-            <button
-              key={tpl.label}
-              onClick={() => handleTemplateClick(tpl.prompt)}
-              className="px-3 py-1.5 rounded-lg  border border-white/30 text-[10px] text-[#94a3b8] hover:text-[#1a1a2e] transition-colors uppercase tracking-wider font-bold "
-            >
-              {tpl.label}
-            </button>
           ))}
+          {busy && <div className="pl-16"><Spinner label="Thinking" /></div>}
+          <div ref={end} />
         </div>
-
-      </div>
-
-      {/* Input box */}
-      <form onSubmit={handleSend} className="flex gap-3 flex-shrink-0">
-        <input
-          type="text"
-          className="flex-1 input-field py-4 px-5 rounded-lg text-xs placeholder-gray-500"
-          placeholder="Consult the AI strategy architect or request market regime scans..."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          disabled={loading}
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className="px-6 rounded-lg bg-[#7c3aed] hover:bg-[#7c3aed]/90 text-[#1a1a2e] font-bold text-xs uppercase tracking-wider transition-all disabled:opacity-50 flex items-center justify-center gap-2 hover:shadow-[0_0_15px_rgba(59,130,246,0.4)]"
-        >
-          <Send className="w-4 h-4" />
-          Send
-        </button>
-      </form>
-
-    </div>
+        {err && <div className="border-t border-line p-4"><Notice tone="loss">{err}</Notice></div>}
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); send(input); }} className="flex items-center gap-4 border-t border-line p-4">
+          <input className="inp flex-1 !text-[14px]" placeholder="Ask for strategy code, regime status or sizing…" value={input} onChange={(e) => setInput(e.target.value)} />
+          <button className="btn btn-solid" disabled={busy || !input.trim()}>Send →</button>
+        </form>
+      </Panel>
+    </>
   );
 }

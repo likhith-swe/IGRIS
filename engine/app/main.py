@@ -1,13 +1,15 @@
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.ai.copilot import AICopilot
 from app.analytics.portfolio_optimizer import PortfolioOptimizer
 from app.backtest.engine import BacktestEngine
 from app.backtest.monte_carlo import MonteCarloSimulator
+from app.backtest.validation import WalkForwardValidator
 from app.brokers import get_broker_adapter
 from app.core.config import settings
 from app.core.event_bus import event_bus
@@ -24,6 +26,15 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     description="IGRIS Algorithmic Execution and Quant Engine.",
     version="1.1.0",
+)
+
+_allowed_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()] or ["http://localhost:3000"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -90,6 +101,7 @@ def _publish_safe(event_type: str, payload: Dict[str, Any]) -> None:
 
 
 @app.get("/health")
+@app.get("/engine/health")
 def health_check():
     return {
         "status": "online",
@@ -256,9 +268,117 @@ def install_plugin(req: InstallPluginRequest, _user: Dict[str, Any] = Depends(re
         raise HTTPException(status_code=500, detail="Internal engine error installing plugin.")
 
 
+class WalkForwardRequest(BaseModel):
+    strategy_name: str = "IGRIS"
+    params: Dict[str, Any] = Field(default_factory=dict)
+    start_date: str = "2025-01-01"
+    end_date: str = "2025-12-31"
+    initial_capital: float = Field(default=1000000.0, gt=0)
+    slippage: float = Field(default=0.5, ge=0)
+    brokerage: float = Field(default=20.0, ge=0)
+    symbol: str = "NIFTY"
+    timeframe: str = "15m"
+    seed: Optional[int] = None
+    folds: int = Field(default=5, ge=2, le=10)
+
+
+class KillSwitchRequest(BaseModel):
+    active: Optional[bool] = None
+    reason: Optional[str] = None
+
+
+@app.post("/engine/analytics/walk-forward")
+def run_walk_forward_validation(req: WalkForwardRequest, _user: Dict[str, Any] = Depends(require_auth)):
+    try:
+        bt = BacktestEngine(
+            strategy_name=req.strategy_name,
+            params=req.params,
+            start_date=req.start_date,
+            end_date=req.end_date,
+            initial_capital=req.initial_capital,
+            slippage=req.slippage,
+            brokerage=req.brokerage,
+            seed=req.seed,
+        )
+        res = bt.run(symbol=req.symbol, timeframe=req.timeframe)
+        trades = res.get("trades", [])
+        n = len(trades)
+        if n < req.folds * 2:
+            raise ValueError("Not enough trades in the synthetic backtest to split into walk-forward folds.")
+
+        folds_out = []
+        fold_size = max(2, n // req.folds)
+        total_is = 0.0
+        total_oos = 0.0
+        for idx in range(req.folds):
+            chunk = trades[idx * fold_size : (idx + 1) * fold_size] if idx < req.folds - 1 else trades[idx * fold_size :]
+            split_at = max(1, int(len(chunk) * 0.7))
+            is_chunk = chunk[:split_at]
+            oos_chunk = chunk[split_at:] or chunk[-1:]
+            is_pnl = sum(float(t["pnl"]) for t in is_chunk)
+            oos_pnl = sum(float(t["pnl"]) for t in oos_chunk)
+            total_is += is_pnl
+            total_oos += oos_pnl
+            is_avg = is_pnl / max(1, len(is_chunk))
+            oos_avg = oos_pnl / max(1, len(oos_chunk))
+            eff = WalkForwardValidator.calculate_efficiency(is_avg, oos_avg) if is_avg != 0 else 0.0
+            folds_out.append({
+                "fold": idx + 1,
+                "is_trades": len(is_chunk),
+                "oos_trades": len(oos_chunk),
+                "is_profit": round(is_pnl, 2),
+                "oos_profit": round(oos_pnl, 2),
+                "efficiency": round(eff, 1),
+            })
+
+        overall_is_avg = total_is / max(1, sum(f["is_trades"] for f in folds_out))
+        overall_oos_avg = total_oos / max(1, sum(f["oos_trades"] for f in folds_out))
+        wfe = WalkForwardValidator.calculate_efficiency(overall_is_avg, overall_oos_avg)
+        status_label = "ROBUST" if wfe >= 60 else ("ACCEPTABLE" if wfe >= 35 else "OVERFIT")
+        return {
+            "data_source": "SYNTHETIC_GBM",
+            "trades": n,
+            "in_sample_profit": round(total_is, 2),
+            "out_of_sample_profit": round(total_oos, 2),
+            "wfe": round(wfe, 1),
+            "status": status_label,
+            "folds": folds_out,
+        }
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Unhandled error in /engine/analytics/walk-forward")
+        raise HTTPException(status_code=500, detail="Internal engine error running walk-forward validation.")
+
+
+@app.get("/engine/risk/kill-switch")
+def get_kill_switch(_user: Dict[str, Any] = Depends(require_auth)):
+    st = risk_engine.get_kill_switch_state()
+    return {
+        "kill_switch_active": st["active"],
+        "active": st["active"],
+        "reason": st["reason"],
+        "at": st["at"],
+        "execution_mode": settings.EXECUTION_MODE,
+    }
+
+
 @app.post("/engine/risk/kill-switch")
-def toggle_kill_switch(_user: Dict[str, Any] = Depends(require_auth)):
-    new_state = not risk_engine.kill_switch_active
-    risk_engine.kill_switch_active = new_state
-    NotificationEngine.broadcast_alert("KILL_SWITCH_TOGGLED", {"active": new_state})
-    return {"kill_switch_active": new_state}
+def toggle_kill_switch(
+    req: Optional[KillSwitchRequest] = Body(default=None),
+    _user: Dict[str, Any] = Depends(require_auth),
+):
+    current = risk_engine.kill_switch_active
+    new_state = req.active if (req is not None and req.active is not None) else (not current)
+    reason = req.reason if req is not None else None
+    st = risk_engine.set_kill_switch_state(new_state, reason=reason)
+    NotificationEngine.broadcast_alert("KILL_SWITCH_TOGGLED", {"active": st["active"], "reason": st["reason"]})
+    return {
+        "kill_switch_active": st["active"],
+        "active": st["active"],
+        "reason": st["reason"],
+        "at": st["at"],
+        "execution_mode": settings.EXECUTION_MODE,
+    }

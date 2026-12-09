@@ -1,128 +1,90 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import { 
-  Activity, Terminal, Database, Shield, Network, HardDrive, Cpu, 
-  RefreshCw, CircleDollarSign, ShieldAlert, CpuIcon
-} from 'lucide-react';
+import { useEffect, useRef, useState } from "react";
+import { Spark } from "@/components/charts";
+import { Chip, Kpi, KpiGrid, PageHead, Panel, Toggle } from "@/components/ui";
+import { cx, istTime } from "@/lib/format";
 
-interface MetricsSummary {
-  cpu: number;
-  memory: number;
-  redisQueue: number;
-  dbPool: number;
-}
+const NODES = ["ws-gw-1", "ws-gw-2", "ws-gw-3", "ws-feed-1", "ws-feed-2"];
+const MSGS: [string, string][] = [
+  ["INFO", "bar closed NIFTY 5m · published to stream:bars"],
+  ["INFO", "risk gate approved order #{n} (margin headroom 61%)"],
+  ["INFO", "consensus engine tick · 25/25 indicators"],
+  ["WARN", "redis consumer lag 140 msgs on stream:orders"],
+  ["INFO", "broker adapter ZERODHA ack SIMULATED"],
+  ["INFO", "db pool checkout 3.1 ms"],
+  ["WARN", "ws-feed-2 latency spike 96 ms"],
+  ["INFO", "kill-switch heartbeat ok"],
+  ["ERROR", "ANGELONE live route not implemented (501) — paper fill used"],
+  ["INFO", "snapshot persisted · 18 rows"],
+];
+const walk = (v: number, s: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v + (Math.random() - 0.5) * s));
 
-export default function ObservabilityUI() {
-  const [metrics, setMetrics] = useState<MetricsSummary>({
-    cpu: 18.5,
-    memory: 42.4,
-    redisQueue: 2,
-    dbPool: 12
-  });
-
-  const [logs, setLogs] = useState<string[]>([
-    "[13:20:00] [INFO] EventBus stream listener parsed tick BANKNIFTY26JUL52400CE LTP: ₹112.50",
-    "[13:20:04] [INFO] RiskEngine checked order limits: APPROVED (daily drawdown under threshold)",
-    "[13:20:08] [INFO] Broker execution adapter Dhan HQ dispatched LIMIT BUY order ID: dh_order_8492"
-  ]);
+export default function Observability() {
+  const [cpu, setCpu] = useState<number[]>(Array(30).fill(34));
+  const [mem, setMem] = useState<number[]>(Array(30).fill(58));
+  const [q, setQ] = useState<number[]>(Array(30).fill(40));
+  const [pool, setPool] = useState(11);
+  const [ws, setWs] = useState<number[]>([18, 22, 31, 14, 47]);
+  const [logs, setLogs] = useState<{ t: number; lv: string; m: string }[]>([]);
+  const [live, setLive] = useState(true);
+  const box = useRef<HTMLDivElement>(null);
+  const n = useRef(1);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setMetrics(prev => ({
-        cpu: Number((10 + Math.random() * 25).toFixed(1)),
-        memory: Number((41.5 + Math.random() * 2.0).toFixed(1)),
-        redisQueue: Math.max(0, prev.redisQueue + Math.floor((Math.random() - 0.45) * 3)),
-        dbPool: prev.dbPool
-      }));
+    if (!live) return;
+    const id = setInterval(() => {
+      setCpu((a) => [...a.slice(1), walk(a[a.length - 1], 12, 8, 92)]);
+      setMem((a) => [...a.slice(1), walk(a[a.length - 1], 3, 40, 88)]);
+      setQ((a) => [...a.slice(1), Math.max(0, walk(a[a.length - 1], 90, 0, 600))]);
+      setPool((p) => Math.round(walk(p, 3, 4, 20)));
+      setWs((w) => w.map((x) => Math.round(walk(x, 12, 6, 120))));
+      const [lv, m] = MSGS[Math.floor(Math.random() * MSGS.length)];
+      setLogs((l) => [...l, { t: Date.now(), lv, m: m.replace("{n}", String(n.current++ + 4100)) }].slice(-80));
+    }, 1100);
+    return () => clearInterval(id);
+  }, [live]);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [logs]);
 
-      // Append new logs dynamically
-      setLogs(prev => [
-        `[${new Date().toLocaleTimeString()}] [INFO] Tick broadcasted to Redis Streams. Latency: ${Math.floor(5 + Math.random() * 15)}ms`,
-        ...prev.slice(0, 10)
-      ]);
-    }, 4000);
-    return () => clearInterval(interval);
-  }, []);
-
+  const last = (a: number[]) => a[a.length - 1];
   return (
-    <div className="space-y-8 relative z-10">
-      
-      {/* Title */}
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-            System Observability &amp; Monitoring
-          </h1>
-          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 font-mono text-[10px] font-bold">
-            SIMULATED DEMO TELEMETRY
-          </span>
-        </div>
-        <p className="text-xs text-[#64748b] mt-1">
-          Simulated service health preview (demo UI telemetry — connect Prometheus/Grafana for live node metrics).
-        </p>
-      </div>
+    <>
+      <PageHead idx="15 · Control" title={<>System <em className="text-mute">telemetry</em></>} kicker="Resource and latency telemetry for the gateway, quant engine and queues. Values are a simulated stream for the UI — not read from a host." sim>
+        <Toggle on={live} onChange={setLive} label={live ? "Streaming" : "Paused"} />
+      </PageHead>
 
-      {/* Metrics Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-        {[
-          { label: 'CPU Utilization', val: `${metrics.cpu}%`, icon: Cpu, progress: metrics.cpu, color: 'bg-[#7c3aed]' },
-          { label: 'Memory Allocation', val: `${metrics.memory}%`, icon: HardDrive, progress: metrics.memory, color: 'bg-indigo-500' },
-          { label: 'Redis Queue Backlog', val: `${metrics.redisQueue} items`, icon: Activity, progress: Math.min(100, (metrics.redisQueue / 20) * 100), color: 'bg-[#10b981]' },
-          { label: 'DB Connection Pool', val: `${metrics.dbPool} open`, icon: Database, progress: 30, color: 'bg-emerald-500' },
-        ].map(item => {
-          const Icon = item.icon;
-          return (
-            <div key={item.label} className="card p-5 rounded-lg space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest">{item.label}</span>
-                <Icon className="w-4.5 h-4.5 text-[#64748b]" />
-              </div>
-              <span className="text-2xl font-bold font-mono text-[#1a1a2e] block">{item.val}</span>
-              <div className="h-1.5 w-full  rounded-full overflow-hidden">
-                <div className={`h-full ${item.color}`} style={{ width: `${item.progress}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <KpiGrid cols={4} className="mb-4">
+        <Kpi label="CPU" value={`${last(cpu).toFixed(1)}%`} sub={<Spark data={cpu} color="var(--ember)" w={110} />} tone={last(cpu) > 75 ? "text-loss" : undefined} />
+        <Kpi label="Memory" value={`${last(mem).toFixed(1)}%`} sub={<Spark data={mem} w={110} />} tone={last(mem) > 80 ? "text-warn" : undefined} />
+        <Kpi label="Redis queue backlog" value={Math.round(last(q)).toLocaleString("en-IN")} sub={<Spark data={q} color="var(--warn)" w={110} />} />
+        <Kpi label="DB pool" value={`${pool} / 20`} sub="active connections" />
+      </KpiGrid>
 
-      {/* Grid: Socket Latency chart (Left 2 cols) & Log Streamer (Right 1 col) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Latency Plot */}
-        <div className="lg:col-span-2 card p-6 rounded-lg space-y-4">
-          <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-widest block">
-            WebSocket Latency Profiler (ms)
-          </span>
-          <div className="flex items-end justify-between h-48 /60 border border-white/30 rounded-xl p-4 font-mono text-[9px] text-[#64748b]">
-            {[8, 12, 10, 15, 9, 11, 7, 13, 8].map((v, i) => (
-              <div key={i} className="flex flex-col items-center flex-1">
-                <span className="mb-2 text-[#10b981] font-bold">{v}ms</span>
-                <div className="w-4.5 bg-[#10b981]/45 rounded-t" style={{ height: `${v * 8}px` }} />
-                <span className="mt-2">Node {i+1}</span>
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+        <Panel title="Node WebSocket latency" idx="A">
+          <div className="space-y-5">
+            {NODES.map((nd, i) => (
+              <div key={nd}>
+                <div className="mb-1.5 flex justify-between text-[12px]"><span className="num text-mute">{nd}</span><span className={cx("num", ws[i] > 80 ? "text-loss" : ws[i] > 50 ? "text-warn" : "")}>{ws[i]} ms</span></div>
+                <div className="h-[6px] bg-ink/10"><div className="h-full transition-[width] duration-700" style={{ width: `${Math.min(100, (ws[i] / 120) * 100)}%`, background: ws[i] > 80 ? "var(--loss)" : ws[i] > 50 ? "var(--warn)" : "var(--gain)" }} /></div>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Real-time System Log Console */}
-        <div className="card p-6 rounded-lg flex flex-col justify-between h-[272px]">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#94a3b8] uppercase tracking-wider mb-4 border-b border-white/30 pb-2">
-            <Terminal className="w-4 h-4 text-[#7c3aed]" /> System Logger Output
-          </div>
-
-          <div className="flex-1 overflow-y-auto font-mono text-[10px] text-[#94a3b8] space-y-2.5 leading-relaxed scrollbar-none">
-            {logs.map((log, idx) => (
-              <div key={idx} className="border-l-2 border-[#22d3ee]/40 pl-2">
-                {log}
+        </Panel>
+        <Panel title="System log" idx="B" flush right={<Chip tone="warn">SIMULATED</Chip>}>
+          <div ref={box} className="num h-[340px] overflow-y-auto bg-bg p-4 text-[11.5px] leading-6">
+            {logs.map((l, i) => (
+              <div key={i} className="flex gap-3">
+                <span className="text-faint">{istTime(l.t)}</span>
+                <span className={cx("w-11", l.lv === "ERROR" ? "text-loss" : l.lv === "WARN" ? "text-warn" : "text-gain")}>{l.lv}</span>
+                <span className="text-mute">{l.m}</span>
               </div>
             ))}
+            {!logs.length && <span className="text-faint">Waiting for first event…</span>}
+            <span className="blink text-ember">▌</span>
           </div>
-        </div>
-
+        </Panel>
       </div>
-
-    </div>
+    </>
   );
 }

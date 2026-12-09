@@ -1,454 +1,196 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { 
-  ShieldAlert, ShieldCheck, Power, RefreshCw, Layers, TrendingUp, TrendingDown,
-  Play, Pause, AlertOctagon, Activity, Network, CircleDollarSign, Zap, RotateCcw, ChevronRight,
-  ArrowRight, CheckCircle2, Cpu, Server, Database, Radio
-} from 'lucide-react';
+import { animate, stagger } from "animejs";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Spark } from "@/components/charts";
+import { Chip, Kpi, KpiGrid, Notice, PageHead, Panel, Seg, Table, Toggle } from "@/components/ui";
+import { useApp } from "@/lib/app-state";
+import { cx, num, pct, tone } from "@/lib/format";
+import { FLEET } from "@/lib/demo";
 
-import { useCapitalStore } from '../../../store/capital';
-
-interface RunningStrategy {
-  id: string;
-  name: string;
-  href: string;
-  status: 'RUNNING' | 'PAUSED' | 'SUSPENDED';
-  position: string;
-  allocPct: number;
-  todayReturn: number;
-  overallReturn: number;
-  drawdown: number;
-  exposure: number;
-  risk: string;
-  latency: number;
-  broker: string;
-  connection: 'CONNECTED' | 'DISCONNECTED';
-  health: number;
-  aiScore: number;
-}
-
-const flowSteps = [
+const STAGES = [
   {
-    id: 'step1',
-    step: '01',
-    title: 'Market Tick Feed',
-    subtitle: 'NSE L2 Websocket Sockets',
-    icon: Radio,
-    color: 'from-blue-500 to-cyan-500',
-    detail: 'Streaming 100ms real-time Nifty 50 tick price data, order book depth, and live PCR options chain volume.',
-    latency: '3ms',
-    status: 'ACTIVE',
+    n: "01",
+    name: "Market Tick Feed",
+    desc: "Ingests the simulated tick stream, normalises symbols and publishes bars to Redis streams. In PAPER mode ticks are generated, never sourced from an exchange.",
+    metrics: [["Ticks / sec", "1,284"], ["Feed lag", "12 ms"], ["Source", "SIMULATED"]],
+    events: ["bar NIFTY 5m closed 24,351.20", "tick burst 412/s BANKNIFTY", "stream lag 9 ms", "symbol map refreshed"],
   },
   {
-    id: 'step2',
-    step: '02',
-    title: '25-Indicator AI Engine',
-    subtitle: 'Consensus Signal Scoring',
-    icon: Cpu,
-    color: 'from-[#7c3aed] to-indigo-600',
-    detail: 'Aggregates 25 quantitative technical signals (Supertrend, VWAP, EMA, RSI, MACD, Order Flow). Requires 20/25 (80%) consensus to trigger order.',
-    latency: '2ms',
-    status: '22/25 BULLISH',
+    n: "02",
+    name: "25-Indicator AI Engine",
+    desc: "Computes trend, momentum, volatility, volume and pattern indicators, then reduces them to a weighted consensus score between −100 and +100.",
+    metrics: [["Indicators", "25 / 25"], ["Consensus", "+34.6"], ["Compute", "6.2 ms"]],
+    events: ["consensus +31.8 → BUY bias", "RSI(14) 58.4 neutral-bull", "ATR(14) 41.2 pts", "supertrend flipped long"],
   },
   {
-    id: 'step3',
-    step: '03',
-    title: 'Martingale Lot Scaler',
-    subtitle: 'Dynamic Lot Multiplier',
-    icon: Activity,
-    color: 'from-purple-500 to-pink-500',
-    detail: 'Calculates position size: 1 Lot (65 Qty) on Win → Scales x2 (2 Lots → 4 Lots → 8 Lots) after loss to guarantee net recovery.',
-    latency: '1ms',
-    status: '1 LOT (READY)',
+    n: "03",
+    name: "Martingale Lot Scaler",
+    desc: "Maps the loss streak to a ×2 lot ladder (1 → 2 → 4 → 8) and caps the step so exposure can never exceed the configured ceiling.",
+    metrics: [["Current step", "1 / 4"], ["Lots", "1"], ["Ceiling", "8 lots"]],
+    events: ["win → reset to step 1", "ladder cap enforced at step 4", "lot size 1 × 65 qty", "recovery target ₹ 1,300"],
   },
   {
-    id: 'step4',
-    step: '04',
-    title: 'Risk Oversight Gate',
-    subtitle: 'TP & SL Hard Stops',
-    icon: ShieldCheck,
-    color: 'from-emerald-500 to-teal-500',
-    detail: 'Enforces strictly TP +₹4,000 / SL -₹8,000 per lot. Hard stops automatically lock capital base from unexpected slippage.',
-    latency: '1ms',
-    status: 'PROTECTED',
+    n: "04",
+    name: "Risk Oversight Gate",
+    desc: "Final veto before any order leaves the engine: intraday loss limit, exposure caps, margin headroom and the master kill switch are all evaluated here.",
+    metrics: [["Rules armed", "9 / 9"], ["Rejects today", "2"], ["Kill switch", "ARMED"]],
+    events: ["order approved · margin headroom 61%", "reject: exposure cap BANKNIFTY", "daily loss 22% of limit", "kill switch heartbeat ok"],
+    locked: true,
   },
   {
-    id: 'step5',
-    step: '05',
-    title: 'FIX Broker Routing',
-    subtitle: 'AngelOne / Zerodha FIX',
-    icon: Server,
-    color: 'from-amber-500 to-orange-500',
-    detail: 'Dispatches sub-10ms DMA order to broker terminal. Monitors fill state, trail stops, and post-trade journal logging.',
-    latency: '8ms',
-    status: 'CONNECTED',
+    n: "05",
+    name: "Broker Routing",
+    desc: "Routes approved orders to a broker adapter. Adapters validate credentials and return SIMULATED paper fills; live routing is disabled while EXECUTION_MODE=PAPER.",
+    metrics: [["Adapters", "5"], ["Mode", "PAPER"], ["Avg ack", "41 ms"]],
+    events: ["ZERODHA ack SIMULATED fill", "DHAN adapter healthy", "OPENALGO credential check ok", "ANGELONE live route not implemented (501)"],
   },
 ];
 
 export default function MissionControl() {
-  const { capital } = useCapitalStore();
-  const [isFreshMode, setIsFreshMode] = useState(true);
-  const [activeStep, setActiveStep] = useState<string>('step2');
-
-  const [strategies, setStrategies] = useState<RunningStrategy[]>([
-    {
-      id: 'strat_1',
-      name: 'Nifty Martingale AI (25 Indicators)',
-      href: '/dashboard/strategies/nifty-martingale',
-      status: 'RUNNING',
-      position: 'FLAT (Ready)',
-      allocPct: 0.45,
-      todayReturn: 0.00,
-      overallReturn: 0.00,
-      drawdown: 0.00,
-      exposure: 0,
-      risk: 'Low',
-      latency: 8,
-      broker: 'AngelOne',
-      connection: 'CONNECTED',
-      health: 98,
-      aiScore: 95,
-    },
-    {
-      id: 'strat_2',
-      name: 'BankNifty Momentum Catcher',
-      href: '/dashboard/strategies/2',
-      status: 'RUNNING',
-      position: 'FLAT',
-      allocPct: 0.30,
-      todayReturn: 0.00,
-      overallReturn: 0.00,
-      drawdown: 0.00,
-      exposure: 0,
-      risk: 'Medium',
-      latency: 12,
-      broker: 'Zerodha',
-      connection: 'CONNECTED',
-      health: 90,
-      aiScore: 88,
-    },
-    {
-      id: 'strat_3',
-      name: 'Mean Reversion VWAP',
-      href: '/dashboard/strategies/5',
-      status: 'PAUSED',
-      position: 'FLAT',
-      allocPct: 0.25,
-      todayReturn: 0.00,
-      overallReturn: 0.00,
-      drawdown: 0.00,
-      exposure: 0,
-      risk: 'Minimal',
-      latency: 15,
-      broker: 'Dhan',
-      connection: 'CONNECTED',
-      health: 98,
-      aiScore: 92,
-    }
-  ]);
-
-  const [lastUpdated, setLastUpdated] = useState(new Date());
+  const app = useApp();
+  const demo = app.demo;
+  const [sel, setSel] = useState(0);
+  const [held, setHeld] = useState<Record<number, boolean>>({});
+  const [status, setStatus] = useState<Record<string, "RUNNING" | "PAUSED" | "SUSPENDED">>(() => Object.fromEntries(FLEET.map((f) => [f.id, f.status])));
+  const [log, setLog] = useState<string[]>([]);
+  const [rate, setRate] = useState<number[]>(() => Array.from({ length: 24 }, (_, i) => 40 + Math.sin(i / 3) * 10 + (i % 5) * 2));
+  const track = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setLastUpdated(new Date());
-    }, 4000);
-    return () => clearInterval(interval);
+    const els = track.current?.querySelectorAll<HTMLElement>("[data-packet]");
+    if (!els?.length) return;
+    const a = animate(els, { left: ["0%", "100%"], opacity: [0, 1, 1, 0], duration: 3600, ease: "linear", loop: true, delay: stagger(900) });
+    return () => {
+      a.cancel();
+    };
   }, []);
 
-  const handleAction = (id: string, action: 'PLAY' | 'PAUSE' | 'HALT') => {
-    setStrategies(prev => 
-      prev.map(s => {
-        if (s.id !== id) return s;
-        if (action === 'PLAY') return { ...s, status: 'RUNNING' };
-        if (action === 'PAUSE') return { ...s, status: 'PAUSED', position: 'FLAT' };
-        return { ...s, status: 'SUSPENDED', position: 'FLAT' };
-      })
-    );
-  };
+  useEffect(() => {
+    const ev = STAGES[sel].events;
+    let i = 0;
+    const id = setInterval(() => {
+      const t = new Date().toLocaleTimeString("en-IN", { hour12: false, timeZone: "Asia/Kolkata" });
+      setLog((l) => [`${t}  ${ev[i++ % ev.length]}`, ...(i === 1 ? [] : l)].slice(0, 7));
+      setRate((r) => [...r.slice(1), 38 + Math.random() * 24]);
+    }, 1300);
+    return () => clearInterval(id);
+  }, [sel]);
 
-  const handleMasterHalt = () => {
-    const confirm = window.confirm('EMERGENCY INSTANT PURGE: Halt all active algo strategy routines across all brokers?');
-    if (confirm) {
-      setStrategies(prev => prev.map(s => ({ ...s, status: 'SUSPENDED', position: 'FLAT' })));
-    }
-  };
-
-  const totalTodayPnL = isFreshMode ? 0 : 4500;
-  const maxDrawdownPct = isFreshMode ? '0.00%' : '-2.15%';
-
-  const currentStepData = flowSteps.find(s => s.id === activeStep) || flowSteps[1];
+  const rows = FLEET.map((f) => ({ ...f, status: status[f.id] }));
+  const counts = useMemo(() => ({ run: rows.filter((r) => r.status === "RUNNING").length, pause: rows.filter((r) => r.status === "PAUSED").length, susp: rows.filter((r) => r.status === "SUSPENDED").length }), [rows]);
+  const st = STAGES[sel];
+  const z = (v: number) => (demo ? v : 0);
 
   return (
-    <div className="space-y-6 sm:space-y-8 relative z-10">
-      
-      {/* Title */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e] font-heading">
-              Platform Mission Control
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#7c3aed]/10 text-[#7c3aed] font-mono text-xs font-semibold border border-[#7c3aed]/20">
-              {isFreshMode ? 'FRESH 0 BASELINE' : 'DEMO MODE'}
-            </span>
+    <>
+      <PageHead idx="02 · Observe" title={<>Mission <em className="text-mute">control</em></>} kicker="Inspect the five-stage execution pipeline and govern the strategy fleet. All routing is paper — fills are simulated." sim={demo}>
+        <Seg value={app.mode} onChange={app.setMode} options={[{ value: "FRESH0", label: "Fresh 0 Mode" }, { value: "DEMO", label: "Simulated Demo" }]} />
+      </PageHead>
+
+      <Panel title="Execution pipeline" idx="A" className="mb-4" right={<Chip tone="warn">PAPER</Chip>}>
+        <div ref={track} className="relative">
+          <div className="absolute left-0 right-0 top-[19px] h-px bg-line2" />
+          <div className="pointer-events-none absolute left-0 right-0 top-[15px] h-[9px]">
+            {[0, 1, 2].map((i) => (
+              <i key={i} data-packet className="absolute top-0 block h-[9px] w-[9px] bg-ember" style={{ opacity: 0 }} />
+            ))}
           </div>
-          <p className="text-xs text-[#64748b] mt-1 font-medium">
-            Real-time algorithmic execution supervisor deck. Enforces operational oversight for ₹{capital.toLocaleString('en-IN')} capital base.
-          </p>
+          <div className="relative grid grid-cols-5 gap-2">
+            {STAGES.map((s, i) => (
+              <button key={s.n} onClick={() => { setSel(i); setLog([]); }} className="group text-left">
+                <span className={cx("mx-auto mb-3 flex h-10 w-10 items-center justify-center border bg-panel num text-[12px] transition-colors md:mx-0", sel === i ? "border-ember bg-ember text-on-ember" : "border-line2 group-hover:border-ink", held[i] && "border-warn")}>
+                  {s.n}
+                </span>
+                <span className={cx("block text-center text-[11px] leading-tight transition-colors md:text-left md:text-[12px]", sel === i ? "text-ink" : "text-mute")}>{s.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-semibold">
-          <button
-            onClick={() => setIsFreshMode(!isFreshMode)}
-            className="px-3.5 py-2 rounded-xl border border-white/60 bg-white/50 hover:bg-white text-xs text-[#1a1a2e] hover:text-[#7c3aed] font-mono flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-[#7c3aed]" />
-            {isFreshMode ? 'Switch to Demo Mode' : 'Reset All to Fresh ₹0'}
-          </button>
-
-          <span className="text-[#64748b] font-mono hidden sm:inline">Last Update: {lastUpdated.toLocaleTimeString()}</span>
-          
-          <button 
-            onClick={handleMasterHalt}
-            className="flex items-center gap-1.5 px-4 py-2 bg-[#ef4444] hover:bg-[#dc2626] text-white font-bold uppercase tracking-wider rounded-xl transition-all shadow-md shadow-[#ef4444]/20 cursor-pointer"
-          >
-            <AlertOctagon className="w-4 h-4" /> Master Halt
-          </button>
-        </div>
-      </div>
-
-      {/* Overview stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <div className="card p-5 rounded-2xl">
-          <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block mb-1">Total Algorithmic Capital</span>
-          <span className="text-xl font-bold font-mono text-[#1a1a2e]">
-            ₹{capital.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
-        </div>
-
-        <div className="card p-5 rounded-2xl">
-          <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block mb-1">Today&apos;s Net ROI PnL</span>
-          <span className={`text-xl font-bold font-mono ${totalTodayPnL >= 0 ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-            {totalTodayPnL >= 0 ? '+' : ''}₹{totalTodayPnL.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
-        </div>
-
-        <div className="card p-5 rounded-2xl">
-          <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block mb-1">Max Peak Drawdown</span>
-          <span className={`text-xl font-bold font-mono ${isFreshMode ? 'text-[#1a1a2e]' : 'text-[#ef4444]'}`}>
-            {maxDrawdownPct}
-          </span>
-        </div>
-
-        <div className="card p-5 rounded-2xl">
-          <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block mb-1">Active Execution Sockets</span>
-          <span className="text-xl font-bold font-mono text-[#7c3aed]">
-            3 Nodes Online
-          </span>
-        </div>
-      </div>
-
-      {/* NEW: Interactive Execution Flow Diagram Component */}
-      <div className="card p-6 rounded-2xl border border-white/60 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="mt-8 grid gap-6 border-t border-line pt-6 lg:grid-cols-[1.2fr_1fr]">
           <div>
-            <div className="flex items-center gap-2">
-              <Zap className="w-5 h-5 text-[#7c3aed]" />
-              <h2 className="text-base font-bold text-[#1a1a2e] font-heading">
-                Interactive Algorithmic Execution Flow
-              </h2>
+            <div className="mb-2 flex items-center gap-3">
+              <span className="num text-[11px] text-ember">{st.n}</span>
+              <h3 className="disp text-[30px] leading-none">{st.name}</h3>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Click any stage in the flow pipeline below to inspect live signal data & latency metrics.
-            </p>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-[#10b981]/15 text-[#10b981] font-mono text-xs font-bold self-start sm:self-auto">
-            15ms End-to-End Latency
-          </span>
-        </div>
-
-        {/* 5-Step Horizontal Flow Diagram */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 relative">
-          {flowSteps.map((step, idx) => {
-            const Icon = step.icon;
-            const isSelected = activeStep === step.id;
-            return (
-              <div
-                key={step.id}
-                onClick={() => setActiveStep(step.id)}
-                className={`p-4 rounded-xl border transition-all cursor-pointer relative flex flex-col justify-between h-36 ${
-                  isSelected
-                    ? 'bg-white shadow-md border-[#7c3aed] ring-2 ring-[#7c3aed]/20 scale-102'
-                    : 'bg-white/50 border-slate-200 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold font-mono text-slate-400">STAGE {step.step}</span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[9px] font-bold text-slate-600 font-mono">
-                    {step.latency}
-                  </span>
+            <p className="max-w-xl text-[13px] leading-relaxed text-mute">{st.desc}</p>
+            <div className="mt-5 grid grid-cols-3 gap-px border border-line bg-line">
+              {st.metrics.map(([k, v]) => (
+                <div key={k} className="bg-panel p-3">
+                  <div className="lbl">{k}</div>
+                  <div className="num mt-2 text-[15px]">{v}</div>
                 </div>
-
-                <div className="my-2">
-                  <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${step.color} text-white flex items-center justify-center mb-2 shadow-xs`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <h4 className="text-xs font-bold text-[#1a1a2e] truncate">{step.title}</h4>
-                  <p className="text-[10px] text-slate-500 truncate">{step.subtitle}</p>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                  <span className="text-[9px] font-bold text-[#10b981] font-mono">{step.status}</span>
-                  <CheckCircle2 className={`w-3.5 h-3.5 ${isSelected ? 'text-[#7c3aed]' : 'text-slate-300'}`} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Selected Step Expanded Detail Box */}
-        <div className="p-4 rounded-xl bg-gradient-to-br from-[#7c3aed]/5 to-[#0ea5e9]/5 border border-[#7c3aed]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-[#7c3aed] text-white font-mono text-[10px] font-bold">
-                STAGE {currentStepData.step}
-              </span>
-              <h3 className="text-sm font-bold text-[#1a1a2e] font-heading">{currentStepData.title} ({currentStepData.subtitle})</h3>
+              ))}
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-              {currentStepData.detail}
-            </p>
+            <div className="mt-5 flex items-center gap-4">
+              <Toggle
+                on={st.locked ? true : !held[sel]}
+                disabled={!!st.locked}
+                onChange={(v) => setHeld((h) => ({ ...h, [sel]: !v }))}
+                label={st.locked ? "Always on" : held[sel] ? "Held" : "Active"}
+              />
+              {st.locked && <span className="text-[11px] text-faint">The risk gate cannot be bypassed.</span>}
+            </div>
+            {held[sel] && <div className="mt-4"><Notice tone="warn">Stage {st.n} is held — downstream stages receive no new signals until it is released.</Notice></div>}
           </div>
-
-          <Link
-            href="/dashboard/strategies/nifty-martingale"
-            className="flex-shrink-0 px-4 py-2 rounded-xl bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#7c3aed]/20 transition-all cursor-pointer"
-          >
-            Inspect Strategy Engine <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="lbl">Stage throughput</span>
+              <Spark data={rate} color="var(--ember)" w={120} />
+            </div>
+            <ul className="num min-h-[168px] space-y-1.5 border border-line bg-bg p-3 text-[11px] text-mute">
+              {log.map((l, i) => (
+                <li key={l + i} className={i === 0 ? "text-ink" : ""}>{l}</li>
+              ))}
+            </ul>
+          </div>
         </div>
-      </div>
+      </Panel>
 
-      {/* Strategies list dashboard */}
-      <div className="card rounded-2xl border border-white/60 overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex justify-between items-center text-xs font-bold text-[#64748b]">
-          <span className="font-heading text-sm text-[#1a1a2e]">Active Strategy Grid</span>
-          <span className="font-mono">Capital Base: ₹{capital.toLocaleString('en-IN')}</span>
-        </div>
+      <KpiGrid className="mb-4" cols={4}>
+        <Kpi label="Running" value={counts.run} sub="strategies" tone="text-gain" />
+        <Kpi label="Paused" value={counts.pause} sub="by operator" tone="text-warn" />
+        <Kpi label="Suspended" value={counts.susp} sub="by risk gate" tone="text-loss" />
+        <Kpi label="Avg latency" value={`${Math.round(FLEET.reduce((s, f) => s + f.latency, 0) / FLEET.length)} ms`} sub="simulated ack" />
+      </KpiGrid>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 bg-white/40 text-[10px] font-bold text-[#64748b] uppercase tracking-wider">
-                <th className="p-4">Strategy</th>
-                <th className="p-4">Status</th>
-                <th className="p-4">Exposure / Position</th>
-                <th className="p-4 text-right">Capital</th>
-                <th className="p-4 text-right">Today PnL</th>
-                <th className="p-4 text-right">Drawdown</th>
-                <th className="p-4">Link Node</th>
-                <th className="p-4">Health/AI</th>
-                <th className="p-4 text-center w-28">Equity Curve</th>
-                <th className="p-4 text-center">Operations</th>
+      <Panel title="Active strategies monitor" idx="B" flush right={<Seg size="sm" value={demo ? "d" : "f"} onChange={(v) => app.setMode(v === "d" ? "DEMO" : "FRESH0")} options={[{ value: "f", label: "Fresh 0" }, { value: "d", label: "Demo" }]} />}>
+        <Table>
+          <thead>
+            <tr>
+              <th>Strategy</th><th>Status</th><th>Position</th><th className="r">Alloc %</th><th className="r">Today</th><th className="r">Overall</th><th className="r">DD</th><th className="r">Exposure</th><th className="r">Latency</th><th>Broker</th><th className="r">Health</th><th className="r">AI</th><th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="font-sans text-[13px]">{r.name}</td>
+                <td><Chip tone={r.status === "RUNNING" ? "gain" : r.status === "PAUSED" ? "warn" : "loss"}>{demo ? r.status : r.status === "SUSPENDED" ? "SUSPENDED" : "PAUSED"}</Chip></td>
+                <td className="text-mute">{demo ? r.position : "FLAT"}</td>
+                <td className="r">{num(r.alloc, 1)}</td>
+                <td className={cx("r", tone(z(r.today)))}>{pct(z(r.today), 2, true)}</td>
+                <td className={cx("r", tone(z(r.overall)))}>{pct(z(r.overall), 1, true)}</td>
+                <td className="r">{pct(z(r.dd), 1)}</td>
+                <td className="r">{pct(z(r.exposure), 1)}</td>
+                <td className="r">{z(r.latency)} ms</td>
+                <td className="text-mute">{r.broker}</td>
+                <td className="r">{z(r.health)}</td>
+                <td className="r">{z(r.ai)}</td>
+                <td className="r">
+                  <button
+                    className="btn btn-sm"
+                    disabled={r.status === "SUSPENDED" || !demo}
+                    onClick={() => setStatus((s) => ({ ...s, [r.id]: s[r.id] === "RUNNING" ? "PAUSED" : "RUNNING" }))}
+                  >
+                    {r.status === "RUNNING" ? "Pause" : "Resume"}
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold text-[#1a1a2e]">
-              {strategies.map(s => {
-                const isRunning = s.status === 'RUNNING';
-                const isSuspended = s.status === 'SUSPENDED';
-                const allocatedCap = capital * s.allocPct;
-                const stratPnL = isFreshMode ? 0 : (s.id === 'strat_1' ? 4500 : 0);
-                const stratReturnPct = isFreshMode ? 0 : (s.id === 'strat_1' ? 2.0 : 0);
-                const isPnlPositive = stratPnL >= 0;
-
-                return (
-                  <tr key={s.id} className="hover:bg-[#7c3aed]/5 transition-colors">
-                    <td className="p-4">
-                      <Link 
-                        href={s.href}
-                        className="text-[#1a1a2e] font-bold text-sm hover:text-[#7c3aed] hover:underline flex items-center gap-1.5 transition-colors"
-                      >
-                        {s.name}
-                        <ChevronRight className="w-3.5 h-3.5 text-[#7c3aed]" />
-                      </Link>
-                      <span className="text-[10px] text-[#94a3b8] font-mono block mt-0.5">ID: {s.id}</span>
-                    </td>
-                    <td className="p-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                        isRunning ? 'bg-[#10b981]/10 text-[#10b981] border border-[#10b981]/20' : isSuspended ? 'bg-[#ef4444]/10 text-[#ef4444] border border-[#ef4444]/20' : 'bg-slate-100 text-[#64748b]'
-                      }`}>
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="p-4">
-                      <span className="text-[#1a1a2e] block font-mono">{s.position}</span>
-                      <span className="text-[9px] text-[#64748b] block">Exposure: {s.exposure}%</span>
-                    </td>
-                    <td className="p-4 text-right font-mono text-[#1a1a2e]">₹{allocatedCap.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
-                    <td className={`p-4 text-right font-mono ${isPnlPositive ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-                      {isPnlPositive ? '+' : ''}₹{stratPnL.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ({stratReturnPct}%)
-                    </td>
-                    <td className="p-4 text-right font-mono text-[#64748b]">{isFreshMode ? '0.00%' : `${s.drawdown}%`}</td>
-                    <td className="p-4">
-                      <div className="flex items-center gap-1.5 text-xs text-[#475569]">
-                        <Network className="w-3.5 h-3.5 text-[#7c3aed]" />
-                        <span>{s.broker} ({s.latency}ms)</span>
-                      </div>
-                    </td>
-                    <td className="p-4 font-mono text-xs">
-                      <span className="text-[#10b981] font-bold">H:{s.health}%</span>
-                      <span className="text-[#94a3b8] mx-1">|</span>
-                      <span className="text-[#7c3aed] font-bold">AI:{s.aiScore}%</span>
-                    </td>
-                    <td className="p-4 text-center">
-                      <svg className="w-20 h-6 mx-auto overflow-visible" viewBox="0 0 80 20">
-                        <path
-                          d={isFreshMode ? "M 0 15 L 80 15" : "M 0 18 L 25 15 L 50 16 L 80 5"}
-                          fill="none"
-                          stroke={isPnlPositive ? '#10b981' : '#ef4444'}
-                          strokeWidth="2"
-                        />
-                      </svg>
-                    </td>
-                    <td className="p-4 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        {isRunning ? (
-                          <button 
-                            onClick={() => handleAction(s.id, 'PAUSE')}
-                            className="p-2 rounded-xl border border-slate-200 text-[#64748b] hover:text-[#1a1a2e] hover:bg-slate-100 transition-colors cursor-pointer"
-                            title="Pause Strategy"
-                          >
-                            <Pause className="w-3.5 h-3.5" />
-                          </button>
-                        ) : (
-                          <button 
-                            onClick={() => handleAction(s.id, 'PLAY')}
-                            className="p-2 rounded-xl border border-[#10b981]/30 bg-[#10b981]/10 text-[#10b981] hover:bg-[#10b981]/20 transition-colors cursor-pointer"
-                            title="Resume Strategy"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button 
-                          onClick={() => handleAction(s.id, 'HALT')}
-                          className="p-2 rounded-xl bg-[#ef4444]/10 border border-[#ef4444]/30 text-[#ef4444] hover:bg-[#ef4444]/20 transition-colors cursor-pointer"
-                          title="Halt & Liquidate"
-                        >
-                          <AlertOctagon className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-    </div>
+            ))}
+          </tbody>
+        </Table>
+      </Panel>
+    </>
   );
 }

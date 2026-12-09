@@ -26,15 +26,17 @@ const issueRefreshToken = (user: { id: string; email: string }): string => {
   return jwt.sign({ id: user.id, email: user.email, jti }, env.JWT_REFRESH_SECRET, { expiresIn: '7d' });
 };
 
+const cookieOptions = () => ({
+  httpOnly: true,
+  sameSite: (env.IS_PROD ? 'none' : 'lax') as 'none' | 'lax',
+  secure: env.IS_PROD,
+  path: '/',
+});
+
 const setAuthCookies = (res: Response, accessToken: string, refreshToken: string): void => {
-  const cookieOpts = {
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: env.IS_PROD,
-    path: '/',
-  };
-  res.cookie('igris_access_token', accessToken, { ...cookieOpts, maxAge: ACCESS_TTL_MS });
-  res.cookie('igris_refresh_token', refreshToken, { ...cookieOpts, maxAge: REFRESH_TTL_MS });
+  const opts = cookieOptions();
+  res.cookie('igris_access_token', accessToken, { ...opts, maxAge: ACCESS_TTL_MS });
+  res.cookie('igris_refresh_token', refreshToken, { ...opts, maxAge: REFRESH_TTL_MS });
 };
 
 export const register = async (req: Request, res: Response) => {
@@ -162,8 +164,9 @@ export const logout = async (req: Request, res: Response) => {
     }
   }
 
-  res.clearCookie('igris_access_token', { path: '/' });
-  res.clearCookie('igris_refresh_token', { path: '/' });
+  const opts = cookieOptions();
+  res.clearCookie('igris_access_token', opts);
+  res.clearCookie('igris_refresh_token', opts);
   return res.json({ ok: true });
 };
 

@@ -26,20 +26,35 @@ class IgrisStrategy(BaseStrategy):
             default_params.update(params)
         super().__init__(name, default_params)
         
-        # State tracking
+        # Per-day state tracking
+        self._current_day = None
         self.first_low = None
         self.first_high = None
         self.setup = None  # "PUT_SETUP" or "CALL_SETUP"
         self.trade_taken = False
 
     def on_candle(self, df: pd.DataFrame) -> Tuple[Optional[str], str]:
-        if len(df) < 2 or self.trade_taken:
+        if df.empty:
+            return None, "No candle data."
+
+        latest = df.iloc[-1]
+        ts = latest.get("time")
+        day_key = ts.date() if hasattr(ts, "date") else None
+        if day_key is not None and day_key != self._current_day:
+            self._current_day = day_key
+            self.first_low = None
+            self.first_high = None
+            self.setup = None
+            self.trade_taken = False
+
+        day_df = df[df["time"].dt.date == day_key] if (day_key is not None and "time" in df.columns) else df
+        if len(day_df) < 2 or self.trade_taken:
             return None, "Awaiting setup or trade already completed."
 
-        # Verify setup on first two candles
+        # Verify setup on first two candles of the trading day
         if self.setup is None:
-            c1 = df.iloc[0]
-            c2 = df.iloc[1]
+            c1 = day_df.iloc[0]
+            c2 = day_df.iloc[1]
             
             c1_green = c1["close"] > c1["open"]
             c2_green = c2["close"] > c2["open"]
@@ -59,16 +74,12 @@ class IgrisStrategy(BaseStrategy):
                 return None, "Candle colors do not match setup criteria."
 
         # Check for entries on subsequent candles
-        if self.setup == "PUT_SETUP" and self.first_low is not None:
-            # We buy Put (SELL/SHORT signal on main index) when price touches or drops below the stored Low
-            latest = df.iloc[-1]
+        if self.setup == "PUT_SETUP" and self.first_low is not None and self.direction in ("BOTH", "SHORT"):
             if latest["low"] <= self.first_low <= latest["high"]:
                 self.trade_taken = True
                 return "SELL", f"Price revisited stored low ({self.first_low}). Buying ATM Put."
                 
-        elif self.setup == "CALL_SETUP" and self.first_high is not None:
-            # We buy Call (BUY/LONG signal on main index) when price touches or crosses above the stored High
-            latest = df.iloc[-1]
+        elif self.setup == "CALL_SETUP" and self.first_high is not None and self.direction in ("BOTH", "LONG"):
             if latest["low"] <= self.first_high <= latest["high"]:
                 self.trade_taken = True
                 return "BUY", f"Price revisited stored high ({self.first_high}). Buying ATM Call."

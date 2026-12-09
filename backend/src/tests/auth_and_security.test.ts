@@ -103,6 +103,62 @@ test('Auth security: register validation, login, refresh rotation & revocation, 
     // 7. Protected strategy endpoints reject unauthenticated requests
     const unauthStrat = await fetch(`${baseUrl}/api/strategies`);
     assert.equal(unauthStrat.status, 401);
+
+    // 8. Authenticated workspace state, strategy CRUD/compare, and journal flow
+    const login = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'trader@igris.test', password: 'StrongPassword123' }),
+    });
+    assert.equal(login.status, 200);
+    const { accessToken } = (await login.json()) as { accessToken: string };
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    };
+
+    const stRes = await fetch(`${baseUrl}/api/state`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ capital: 750000, mode: 'FRESH0' }),
+    });
+    assert.equal(stRes.status, 200);
+    const stJson = (await stRes.json()) as { capital: number; mode: string };
+    assert.equal(stJson.capital, 750000);
+    assert.equal(stJson.mode, 'FRESH0');
+
+    const createStrat = await fetch(`${baseUrl}/api/strategies`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ name: 'Test IGRIS', category: 'OPTIONS', instrument: 'NIFTY', timeframe: '5m', target: 50, stopLoss: 25 }),
+    });
+    assert.equal(createStrat.status, 201);
+    const created = (await createStrat.json()) as { id: string };
+
+    const cmpRes = await fetch(`${baseUrl}/api/strategies/compare`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ strategyIds: [created.id, 'tpl-momentum-catcher'] }),
+    });
+    assert.equal(cmpRes.status, 200);
+    const cmp = (await cmpRes.json()) as Array<{ rank: number }>;
+    assert.equal(cmp.length, 2);
+    assert.equal(cmp[0].rank, 1);
+
+    const delStrat = await fetch(`${baseUrl}/api/strategies/${created.id}`, { method: 'DELETE', headers: authHeaders });
+    assert.equal(delStrat.status, 200);
+
+    const jCreate = await fetch(`${baseUrl}/api/journal`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ strategy: 'IGRIS Double-Candle', side: 'BUY', pnl: 1500, emotion: 'DISCIPLINED', confidence: 'HIGH', tags: 'expiry,clean' }),
+    });
+    assert.equal(jCreate.status, 201);
+    const jCreated = (await jCreate.json()) as { entry: { id: string } };
+    const jList = await fetch(`${baseUrl}/api/journal`, { headers: authHeaders });
+    assert.equal(jList.status, 200);
+    const jDel = await fetch(`${baseUrl}/api/journal/${jCreated.entry.id}`, { method: 'DELETE', headers: authHeaders });
+    assert.equal(jDel.status, 200);
   } finally {
     await close();
   }

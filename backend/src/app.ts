@@ -6,8 +6,13 @@ import { env } from './config/env';
 import authRoutes from './routes/auth';
 import dashboardRoutes from './routes/dashboard';
 import strategyRoutes from './routes/strategies';
+import stateRoutes from './routes/state';
+import journalRoutes from './routes/journal';
 
 const app = express();
+
+// Trust single upstream proxy hop (Vercel / Render / nginx) for accurate client IP rate-limiting
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(cookieParser());
@@ -28,18 +33,22 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Health Check
-app.get('/health', (_req, res) => {
+const healthHandler = (_req: express.Request, res: express.Response) => {
   res.json({
     status: 'ok',
     dbMode: env.USE_MOCK_DB ? 'mock' : 'postgresql',
     timestamp: new Date().toISOString(),
   });
-});
+};
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 
 // Route Mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/strategies', strategyRoutes);
+app.use('/api/state', stateRoutes);
+app.use('/api/journal', journalRoutes);
 
 // 404 Handler
 app.use((_req, res) => {

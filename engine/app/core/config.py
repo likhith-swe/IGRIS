@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     # Execution & Plugin Safety
     EXECUTION_MODE: str = os.getenv("EXECUTION_MODE", "PAPER")  # PAPER or LIVE
     ENABLE_PLUGIN_INSTALL: bool = os.getenv("ENABLE_PLUGIN_INSTALL", "false").lower() == "true"
+    ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
+
+    @field_validator("ALLOWED_ORIGINS")
+    @classmethod
+    def validate_allowed_origins(cls, value: str) -> str:
+        origins = [o.strip() for o in value.split(",") if o.strip()]
+        if "*" in origins:
+            raise ValueError("FATAL: ALLOWED_ORIGINS cannot contain wildcard '*'.")
+        return value
 
     @field_validator("JWT_SECRET")
     @classmethod

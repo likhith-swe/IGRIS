@@ -1,236 +1,91 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { 
-  BarChart3, RefreshCw, Layers, ShieldAlert, Award, TrendingUp, CircleDollarSign, 
-  HelpCircle, FileSpreadsheet, Eye, Save, Trash2, LineChart, Calendar, AlertTriangle
-} from 'lucide-react';
+import { useMemo } from "react";
+import { HeatGrid, LineChart } from "@/components/charts";
+import { Kpi, KpiGrid, PageHead, Panel, Table } from "@/components/ui";
+import { useApp } from "@/lib/app-state";
+import { MONTHS, monthlyMatrix } from "@/lib/demo";
+import { cx, inr, num, pct, tone } from "@/lib/format";
+import { fanPaths } from "@/lib/quant";
+import { gauss, mulberry32 } from "@/lib/rng";
 
-export default function AnalyticsDashboard() {
-  const [runningSim, setRunningSim] = useState(false);
-  const [showSim, setShowSim] = useState(true);
+const DOW = [
+  ["Monday", 58, 61.2, 1840], ["Tuesday", 61, 63.9, 2410], ["Wednesday", 55, 57.4, 960], ["Thursday", 64, 52.8, -1320], ["Friday", 52, 59.6, 1580],
+] as const;
 
-  // Seeded Heatmaps Data
-  const monthlyHeatmap = [
-    { year: 2026, jan: 2.4, feb: -1.2, mar: 4.8, apr: 3.2, may: 5.6, jun: -0.8, jul: 9.45 },
-  ];
-
-  const dailyPerformance = [
-    { day: 'Monday', pnl: 4520, trades: 14, winRate: 64.2 },
-    { day: 'Tuesday', pnl: -1210, trades: 16, winRate: 48.5 },
-    { day: 'Wednesday', pnl: 6890, trades: 12, winRate: 75.0 },
-    { day: 'Thursday', pnl: 3120, trades: 18, winRate: 58.3 },
-    { day: 'Friday', pnl: 2100, trades: 10, winRate: 60.0 },
-  ];
-
-  // Monte Carlo Percentile steps
-  const monteCarloSteps = [
-    { step: 'Day 5', p10: 100800, p50: 102400, p90: 104100 },
-    { step: 'Day 10', p10: 101500, p50: 104500, p90: 107900 },
-    { step: 'Day 15', p10: 102100, p50: 106900, p90: 111400 },
-    { step: 'Day 20', p10: 103200, p50: 109200, p90: 115200 },
-    { step: 'Day 25', p10: 104100, p50: 111800, p90: 118400 },
-    { step: 'Day 30', p10: 105400, p50: 115420, p90: 122100 },
-  ];
+export default function Analytics() {
+  const app = useApp();
+  const demo = app.demo;
+  const c = app.capital;
+  const sharpe = useMemo(() => {
+    const r = mulberry32(31);
+    const out: number[] = [];
+    let v = 1.4;
+    for (let i = 0; i < 180; i++) {
+      v = Math.min(2.6, Math.max(0.2, v + gauss(r) * 0.06));
+      out.push(v);
+    }
+    return out;
+  }, []);
+  const mat = useMemo(() => monthlyMatrix([2024, 2025, 2026], 5, 1.7, 3.1, { year: 2026, month: 5 }), []);
+  const ytd = mat.map((r) => r.reduce<number>((s, v) => s + (v ?? 0), 0));
+  const fan = useMemo(() => fanPaths(30, 0.0009, 0.0062, 3000, 9, c), [c]);
+  const days = [5, 10, 15, 20, 25, 30];
 
   return (
-    <div className="space-y-8 relative z-10">
-      
-      {/* Title */}
-      <div>
-        <h1 className="text-xl font-bold uppercase tracking-wider text-[#1a1a2e]">
-          Platform Portfolio Analytics
-        </h1>
-        <p className="text-xs text-[#64748b]">
-          Compute advanced risk metrics, Monte Carlo simulations, walk-forward stats, and heatmaps.
-        </p>
-      </div>
+    <>
+      <PageHead idx="09 · Research" title={<>Portfolio <em className="text-mute">analytics</em></>} kicker="Edge quality, forward risk and calendar behaviour of the simulated book." sim={demo}>
+        <button className="btn" onClick={() => app.setMode(demo ? "FRESH0" : "DEMO")}>{demo ? "Switch to Fresh 0" : "Load simulated demo"}</button>
+      </PageHead>
 
-      {/* Ratios row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'Expectancy Ratio', val: '1.83', desc: 'Positive expected value' },
-          { label: 'Monte Carlo Max Risk', val: '3.12%', desc: '90% confidence lower bound' },
-          { label: 'Walk Forward Score', val: '88/100', desc: 'Robust parameter mapping' },
-          { label: 'Rolling 30D Sharpe', val: '2.95', desc: 'Institutional profile' },
-        ].map(item => (
-          <div key={item.label} className="card p-5 rounded-xl">
-            <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block mb-1">{item.label}</span>
-            <h3 className="text-xl font-bold text-[#1a1a2e] font-mono">{item.val}</h3>
-            <span className="text-[10px] text-[#94a3b8] font-medium block mt-0.5">{item.desc}</span>
-          </div>
-        ))}
-      </div>
+      {!demo ? (
+        <Panel title="Fresh 0 baseline" idx="—"><p className="text-[13px] text-mute">There is no trade history yet, so no analytics can be computed. Load the simulated demo to explore this screen.</p></Panel>
+      ) : (
+        <>
+          <KpiGrid cols={4} className="mb-4">
+            <Kpi big label="Expectancy ratio" value="0.38 R" sub="avg PnL per unit risk" />
+            <Kpi big label="Monte Carlo risk" value={pct(14.2, 1)} sub="P95 max drawdown, 3,000 paths" tone="text-warn" />
+            <Kpi big label="Walk-forward score" value="74 / 100" sub="OOS efficiency, 5 folds" />
+            <Kpi big label="Rolling 30D Sharpe" value={num(sharpe[sharpe.length - 1])} sub="trailing 30 sessions" />
+          </KpiGrid>
 
-      {/* Splittings */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left 2 columns: Heatmaps & Distributions */}
-        <div className="lg:col-span-2 space-y-6">
-          
-          {/* Monthly returns heatmap */}
-          <div className="card p-6 rounded-lg">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e] mb-6 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#7c3aed]" /> Monthly Return Heatmap (%)
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-center text-xs font-mono font-bold border-collapse">
-                <thead>
-                  <tr className="border-b border-white/30 text-[10px] text-[#64748b] uppercase">
-                    <th className="pb-3">Year</th>
-                    <th className="pb-3">Jan</th>
-                    <th className="pb-3">Feb</th>
-                    <th className="pb-3">Mar</th>
-                    <th className="pb-3">Apr</th>
-                    <th className="pb-3">May</th>
-                    <th className="pb-3">Jun</th>
-                    <th className="pb-3">Jul</th>
-                    <th className="pb-3">Aug</th>
-                    <th className="pb-3">Sep</th>
-                    <th className="pb-3">Oct</th>
-                    <th className="pb-3">Nov</th>
-                    <th className="pb-3">Dec</th>
-                    <th className="pb-3">YTD</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-900/60 text-[#1a1a2e]">
-                  {monthlyHeatmap.map(row => (
-                    <tr key={row.year} className="hover:/10">
-                      <td className="py-4 text-[#94a3b8]">{row.year}</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/10 border border-[#030712]">+2.4%</td>
-                      <td className="py-4 text-[#ef4444] bg-[#ef4444]/10 border border-[#030712]">-1.2%</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/20 border border-[#030712]">+4.8%</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/15 border border-[#030712]">+3.2%</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/25 border border-[#030712]">+5.6%</td>
-                      <td className="py-4 text-[#ef4444] bg-[#ef4444]/5 border border-[#030712]">-0.8%</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/30 border border-[#030712]">+9.4%</td>
-                      <td className="py-4 text-gray-600 /40 border border-[#030712]">-</td>
-                      <td className="py-4 text-gray-600 /40 border border-[#030712]">-</td>
-                      <td className="py-4 text-gray-600 /40 border border-[#030712]">-</td>
-                      <td className="py-4 text-gray-600 /40 border border-[#030712]">-</td>
-                      <td className="py-4 text-gray-600 /40 border border-[#030712]">-</td>
-                      <td className="py-4 text-[#10b981] bg-[#10b981]/30 font-extrabold">+23.4%</td>
+          <Panel title="Rolling 30-day Sharpe" idx="A" className="mb-4">
+            <LineChart height={220} series={[{ name: "Sharpe", data: sharpe, color: "var(--ember)", fill: true }]} xLabels={sharpe.map((_, i) => `D-${179 - i}`)} yFmt={(n) => n.toFixed(1)} baseline={1} />
+          </Panel>
+
+          <Panel title="Monthly return heatmap · %" idx="B" className="mb-4">
+            <HeatGrid rows={["2024", "2025", "2026"]} cols={[...MONTHS, "YTD"]} values={mat.map((r, i) => [...r, ytd[i]])} fmt={(v) => v.toFixed(1)} rowW={56} cell={42} hotCol="YTD" />
+          </Panel>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Panel title="Day-of-week performance" idx="C" flush>
+              <Table>
+                <thead><tr><th>Day</th><th className="r">Trades</th><th className="r">Win rate</th><th className="r">Net PnL</th></tr></thead>
+                <tbody>
+                  {DOW.map(([d, n, w, p]) => (
+                    <tr key={d} className={cx(d === "Thursday" && "bg-ember/10")}>
+                      <td>{d}{d === "Thursday" && <span className="lbl ml-3 text-ember">expiry</span>}</td><td className="r">{n}</td><td className="r">{pct(w, 1)}</td><td className={cx("r", tone(p))}>{inr(p, { sign: true })}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Daily & Hourly statistics table */}
-          <div className="card p-6 rounded-lg">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e] mb-6">
-              Daily trading edge profiles
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse font-semibold">
-                <thead>
-                  <tr className="border-b border-white/30 text-[10px] text-[#64748b] uppercase tracking-wider font-bold">
-                    <th className="pb-3">Trading Session Day</th>
-                    <th className="pb-3 text-right">Net Return PnL</th>
-                    <th className="pb-3 text-right">Trades Count</th>
-                    <th className="pb-3 text-right">Win Rate %</th>
-                    <th className="pb-3">Performance Index</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-900/60 text-gray-300">
-                  {dailyPerformance.map(d => {
-                    const isPositive = d.pnl >= 0;
-                    return (
-                      <tr key={d.day} className="hover:/10">
-                        <td className="py-3.5 text-[#1a1a2e] font-bold">{d.day}</td>
-                        <td className={`py-3.5 text-right font-mono ${isPositive ? 'text-[#10b981]' : 'text-[#ef4444]'}`}>
-                          {isPositive ? '+' : ''}₹{d.pnl.toLocaleString()}
-                        </td>
-                        <td className="py-3.5 text-right font-mono text-[#94a3b8]">{d.trades}</td>
-                        <td className="py-3.5 text-right font-mono text-[#1a1a2e]">{d.winRate}%</td>
-                        <td className="py-3.5">
-                          <div className="flex items-center gap-2">
-                            <div className="h-1.5 w-24  rounded-full overflow-hidden">
-                              <div className={`h-full bg-[#7c3aed]`} style={{ width: `${d.winRate}%` }} />
-                            </div>
-                            <span className="text-[10px] font-mono text-[#64748b]">{d.winRate >= 60 ? 'Optimal' : 'Standard'}</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+              </Table>
+            </Panel>
+            <Panel title="30-day Monte Carlo percentiles" idx="D" flush>
+              <Table>
+                <thead><tr><th>Day</th><th className="r">P10</th><th className="r">P50</th><th className="r">P90</th></tr></thead>
+                <tbody>
+                  {days.map((d) => (
+                    <tr key={d}><td>Day {d}</td><td className="r text-loss">{inr(fan[d].p10)}</td><td className="r">{inr(fan[d].p50)}</td><td className="r text-gain">{inr(fan[d].p90)}</td></tr>
+                  ))}
                 </tbody>
-              </table>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Right column: Monte Carlo Simulation */}
-        <div className="space-y-6">
-          
-          <div className="card p-6 rounded-lg space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#1a1a2e] flex items-center gap-2">
-                <LineChart className="w-4 h-4 text-[#7c3aed]" /> Monte Carlo Engine
-              </h2>
-              <button
-                onClick={() => {
-                  setRunningSim(true);
-                  setTimeout(() => setRunningSim(false), 1500);
-                }}
-                disabled={runningSim}
-                className="p-1 rounded hover: text-[#94a3b8] hover:text-[#1a1a2e]"
-                title="Re-run Simulation"
-              >
-                <RefreshCw className={`w-4 h-4 ${runningSim ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-
-            <div className="text-xs text-[#94a3b8] leading-relaxed font-semibold">
-              Monte Carlo shuffles historical trades to project possible capital paths and evaluate insolvency risks.
-            </div>
-
-            {/* Simulations table */}
-            <div className="space-y-4">
-              <span className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest block">
-                Probability Band Projection (30 Days Out)
-              </span>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-mono font-semibold">
-                  <thead>
-                    <tr className="border-b border-white/30 text-[9px] text-[#64748b] uppercase">
-                      <th>Interval</th>
-                      <th className="text-right">10% Lower</th>
-                      <th className="text-right">Median Path</th>
-                      <th className="text-right">90% Upper</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-900/60 text-gray-300">
-                    {monteCarloSteps.map(step => (
-                      <tr key={step.step}>
-                        <td className="py-2.5 text-[#1a1a2e] font-sans">{step.step}</td>
-                        <td className="py-2.5 text-right text-[#ef4444]">₹{step.p10.toLocaleString()}</td>
-                        <td className="py-2.5 text-right text-[#1a1a2e]">₹{step.p50.toLocaleString()}</td>
-                        <td className="py-2.5 text-right text-[#10b981]">₹{step.p90.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              </Table>
+              <div className="border-t border-line p-4">
+                <LineChart height={170} series={[{ name: "P50", data: fan.map((f) => f.p50), color: "var(--ember)" }]} band={{ lo: fan.map((f) => f.p10), hi: fan.map((f) => f.p90) }} baseline={c} xLabels={fan.map((_, i) => `D${i}`)} yFmt={(n) => `${(n / 1e5).toFixed(1)}L`} />
               </div>
-            </div>
-
-            {/* Insolvency risk score */}
-            <div className="bg-[#10b981]/10 border border-[#22c55e]/30 p-4 rounded-xl flex items-center gap-3">
-              <ShieldAlert className="w-5 h-5 text-[#10b981] flex-shrink-0" />
-              <div>
-                <span className="text-[9px] font-bold text-[#64748b] uppercase tracking-wider block">Risk of Ruin Score</span>
-                <span className="text-xs font-bold text-[#1a1a2e] font-mono">0.00% (Insolvency proof)</span>
-              </div>
-            </div>
-
+            </Panel>
           </div>
-
-        </div>
-
-      </div>
-    </div>
+        </>
+      )}
+    </>
   );
 }

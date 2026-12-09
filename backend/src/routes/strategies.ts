@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createStrategy, getStrategies, getStrategy, updateStrategy, compareStrategies } from '../controllers/strategies';
+import { createStrategy, getStrategies, getStrategy, updateStrategy, deleteStrategy, compareStrategies } from '../controllers/strategies';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -12,5 +12,6 @@ router.get('/', getStrategies);
 router.post('/compare', compareStrategies);
 router.get('/:id', getStrategy);
 router.put('/:id', updateStrategy);
+router.delete('/:id', deleteStrategy);
 
 export default router;

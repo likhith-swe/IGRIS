@@ -182,6 +182,7 @@ class BacktestEngine:
             "strategy": self.strategy_name,
             "data_source": "SYNTHETIC_GBM",
             "seed": used_seed,
+            "bars": len(df),
             "metrics": metrics,
             "trades": self.trades,
             "equity_curve": self.equity_curve,
